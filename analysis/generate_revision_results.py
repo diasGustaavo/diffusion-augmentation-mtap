@@ -41,8 +41,7 @@ parts.append('\\subsection{Model unit and calibration}\\label{sec:calibration}\n
              'Every primary estimate is the five-fold probability ensemble. Table~\\ref{tab:calibration} '
              'compares it with the individual fold models and reports calibration on the same test images. '
              'The ensemble is more accurate than an average fold model in every condition, and the strategy '
-             'ordering at 10:1 is the same for single models. The combined conditions also have the lowest Brier '
-             'score \\cite{brier1950} and negative log-likelihood (NLL) in both datasets; expected calibration error (ECE) follows \\cite{guo2017calibration}.\n\n' + table(
+             'ordering at 10:1 is the same for single models. The combined conditions also have the lowest Brier score \\cite{brier1950} in both datasets, and combined augmentation without LoRA has the lowest negative log-likelihood (NLL); expected calibration error (ECE) follows \\cite{guo2017calibration}.\n\n' + table(
     'Test accuracy of the five-fold ensemble and of the individual fold models (mean $\\pm$ SD over folds), '
     'with calibration of the ensemble. 10:1 for all augmented conditions; heads A/G; training seed 42.',
     'tab:calibration', 'Condition & Ens.\\ acc.\\ (\\%) & Fold acc.\\ (\\%) & ECE & Brier & NLL & Fold ECE',
@@ -75,7 +74,7 @@ parts.append(
     f'{ex["uncertain"]} were uncertain. In the ImageNet subset, the seven test candidates were different photographs. '
     'Pairs below the threshold were not inspected, so the audit can miss same-building pairs with dissimilar views.\n\n'
     'Table~\\ref{tab:building-audit} recomputes the test results after removing the flagged images, using the '
-    'same frozen predictions. Accuracy decreases by about five percentage points in every condition, but the '
+    'same frozen predictions. Accuracy decreases by about 1 pp for real-only training and by 4--5 pp for the augmented conditions, but the '
     'ordering of strategies is unchanged. In the strict subset, combined augmentation with LoRA still exceeds '
     'traditional augmentation at all three ratios after adjustment, whereas its advantage over generative '
     'augmentation remains significant only at 2:1 (Table~\\ref{tab:building-rq2}).\n\n'
@@ -127,7 +126,7 @@ lf_table = table('Label fidelity: agreement between the intended class of each i
                  'Dataset & Images & $n$ & Real-only (\\%) & Inception (\\%) & Inception top-5 (\\%)', rows,
                  'Real-only: five-fold ensemble trained on real training images only (heads A/G). Inception: '
                  'ImageNet-trained Inception-V3 restricted to the ten subset classes; top-5 over all 1,000 classes. '
-                 'The real-only judge is weak, so its agreement is interpreted relative to its accuracy on real test images.',
+                 'The real-only judge is weak, so its agreement is interpreted relative to its accuracy on real test images. The two architecture pools have the same total agreement (2,218 of 5,700 images) by coincidence; their per-class values differ.',
                  '@{}llrrrr@{}')
 parts.append(
     '\\subsection{Label fidelity and generation diagnostics}\\label{sec:fidelity}\n\n'

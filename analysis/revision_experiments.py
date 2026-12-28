@@ -26,6 +26,7 @@ NAMES = {'real_only': 'Real only', 'traditional_10to1': 'Traditional', 'generati
          'combined_no_lora_10to1': 'Combined, no LoRA'}
 MAIN = list(NAMES)
 B = 10000
+WORDS = {0: 'none', 1: 'one', 2: 'two', 3: 'three', 4: 'four', 5: 'all five'}
 rng = np.random.default_rng(20261221)
 REFERENCE_IDS = {}
 
@@ -140,7 +141,8 @@ results['factorial'] = fact
 fa, fg = fact['architecture'], fact['generalist']
 ia, ig = fa['interaction_lora'], fg['interaction_lora']
 ian, ign = fa['interaction_nolora'], fg['interaction_nolora']
-ci = lambda i: f"{i['mean']:+.2f} pp (95\\% interval {i['ci95'][0]:+.1f} to {i['ci95'][1]:+.1f})"
+mm = lambda x, d=2: f'{x:+.{d}f}'.replace('-', '$-$')
+ci = lambda i: f"{mm(i['mean'])} pp (95\\% interval {mm(i['ci95'][0], 1)} to {mm(i['ci95'][1], 1)})"
 parts.append(
     '\\subsection{Revision experiments}\\label{sec:revision-results}\n\n'
     'This subsection reports the test results of the studies specified in Section~\\ref{sec:revision-protocol}. '
@@ -174,8 +176,9 @@ for ds in DS:
         rows.append([name] + [f'{a:.2f}' for a in s['per_seed']] + [fmt(s)])
     for tag, name in (('lora', 'Interaction, LoRA (pp)'), ('nolora', 'Interaction, no LoRA (pp)')):
         it = fact[ds][f'interaction_{tag}']
-        rows.append([f'\\textit{{{name}}}'] + [f'{x:+.2f}' for x in it['per_seed']]
-                    + [f"{it['mean']:+.2f} [{it['ci95'][0]:+.1f}, {it['ci95'][1]:+.1f}]"])
+        sg_ = lambda x, d=2: f'{x:+.{d}f}'.replace('-', '$-$')
+        rows.append([f'\\textit{{{name}}}'] + [sg_(x) for x in it['per_seed']]
+                    + [f"{sg_(it['mean'])} [{sg_(it['ci95'][0], 1)}, {sg_(it['ci95'][1], 1)}]"])
 parts.append(table(
     'Factorial test of synthetic images $\\times$ online traditional transforms (test accuracy, \\%, three training seeds). '
     'Step-matched real-only cells repeat the real training set eleven times per epoch, so that each epoch has the same '
@@ -206,15 +209,14 @@ sa, sg = five['architecture'], five['generalist']
 ns = sa['real_only']['n_seeds']
 parts.append(
     '\\paragraph{Five training seeds} '
-    f"Across {ns} training seeds (Table~\\ref{{tab:seeds5}}), Combined + LoRA averaged "
+    f"Across {WORDS[ns]} training seeds (Table~\\ref{{tab:seeds5}}), Combined + LoRA averaged "
     f"{sa['combined_lora_10to1']['mean']:.2f}\\% (SD {sa['combined_lora_10to1']['sd']:.2f}) in architecture and "
     f"{sg['combined_lora_10to1']['mean']:.2f}\\% (SD {sg['combined_lora_10to1']['sd']:.2f}) in the ImageNet subset, against "
     f"{sa['traditional_10to1']['mean']:.2f}\\% and {sg['traditional_10to1']['mean']:.2f}\\% for traditional augmentation "
-    f"and {sa['real_only']['mean']:.2f}\\% and {sg['real_only']['mean']:.2f}\\% for real-only training. Combined + LoRA "
-    f"exceeded traditional augmentation in {sa['combined_lora_beats_traditional_seeds']} of {ns} seeds in architecture and "
-    f"{sg['combined_lora_beats_traditional_seeds']} of {ns} in the ImageNet subset (without LoRA: "
-    f"{sa['combined_no_lora_beats_traditional_seeds']} and {sg['combined_no_lora_beats_traditional_seeds']}). "
-    f"The seed-42 ImageNet-subset estimate of the primary analysis ({sg['combined_lora_10to1']['per_seed'][0]:.2f}\\%) is "
+    f"and {sa['real_only']['mean']:.2f}\\% and {sg['real_only']['mean']:.2f}\\% for real-only training. Combined augmentation "
+    + (
+    f"exceeded traditional augmentation in every seed of both datasets, with and without LoRA. " if min(sa['combined_lora_beats_traditional_seeds'], sg['combined_lora_beats_traditional_seeds'], sa['combined_no_lora_beats_traditional_seeds'], sg['combined_no_lora_beats_traditional_seeds']) == ns else f"exceeded traditional augmentation in {sa['combined_lora_beats_traditional_seeds']} of {ns} seeds in architecture and {sg['combined_lora_beats_traditional_seeds']} of {ns} in the ImageNet subset. ")
+    + f"The seed-42 ImageNet-subset estimate of the primary analysis ({sg['combined_lora_10to1']['per_seed'][0]:.2f}\\%) is "
     + ('the highest of the seeds' if sg['combined_lora_10to1']['per_seed'][0] == sg['combined_lora_10to1']['max']
        else 'within the range of the seeds')
     + "; the multi-seed mean is the more representative value. The two adapter conditions "
@@ -252,9 +254,9 @@ parts.append(
     f"{pre['real_only']['scratch']['mean']:.2f}\\% to {im['real_only']:.2f}\\%, traditional augmentation reached "
     f"{im['traditional_10to1']:.2f}\\% and Combined + LoRA {im['combined_lora_10to1']:.2f}\\%. "
     f"No condition differed from traditional augmentation after adjustment in the seed-42 ensembles (smallest $q={qmin:.2f}$). "
-    'Pretraining thus closes most of the gap that generative augmentation closes from scratch: the large gains of '
-    'Section~\\ref{sec:results} belong to the data-scarce, randomly initialised regime, and with transfer learning the '
-    'added value of synthetic images is a few percentage points at most and was not detected statistically.\n')
+    f'Pretraining alone thus closes most of the gap that augmentation closes from scratch: the large gains of the primary '
+    f'analysis belong to the data-scarce, randomly initialised regime. With transfer learning, synthetic images added at most '
+    f"{max(im.values()) - im['traditional_10to1']:.1f} pp over traditional augmentation, and no difference was detected statistically.\n")
 parts.append(table(
     'Architecture test accuracy (\\%) with a randomly initialised and an ImageNet-initialised EfficientNetV2-B0 '
     '(same heads, splits, data and optimiser; mean over the seeds available for both).', 'tab:pretrained',
@@ -310,8 +312,12 @@ parts.append(
     f"Applying RandAugment to the generative-with-LoRA set gave {m(ba['generative_lora_10to1_randaugment'])} and "
     f"{m(bg['generative_lora_10to1_randaugment'])}, close to the combined condition with geometric transforms. "
     'A strong automatic augmentation of the real images therefore recovers much of the combined gain at a small fraction '
-    'of the generation cost, and synthetic images add to it rather than replace it. The proposed pipeline should be '
-    'read as one augmentation source that combines with standard policies, not as a replacement for them.\n')
+    'of the generation cost. Adding the synthetic images to RandAugment raised accuracy by a further '
+    f"{ba['generative_lora_10to1_randaugment']['mean'] - ba['real_randaugment_stepmatched']['mean']:.1f} pp in architecture, "
+    'but not in the ImageNet subset ('
+    f"{bg['generative_lora_10to1_randaugment']['mean'] - bg['real_randaugment_stepmatched']['mean']:+.1f} pp".replace('-', '$-$') + '). '
+    'The proposed pipeline should therefore be read as one augmentation source that can complement standard policies '
+    'in a specialised domain, not as a replacement for them.\n')
 parts.append(table(
     'Test accuracy (\\%) of standard augmentation baselines on real images and of the generative conditions. '
     'Real-only policies are step-matched to the 10:1 cells.', 'tab:baselines',
@@ -342,7 +348,7 @@ if tests:
     parts.append(
         '\\paragraph{Caption and reference conditioning} '
         'Replacing the caption and reference latent by the class name alone (Table~\\ref{tab:ablation-prompt}) changed '
-        'test accuracy by ' + ', '.join(f"{d[k]:+.2f}".replace('-', '$-$') + f" pp ({DS[k.split('/')[0]]}, {k.split('/')[1]})" for k in tests) + '. '
+        'test accuracy by ' + ', '.join(f"{d[k]:+.2f}".replace('-', '$-$') + f" pp ({DS[k.split('/')[0]].replace('Architecture', 'architecture')}, {k.split('/')[1]})" for k in tests) + '. '
         + (f"{['No', 'One', 'Two', 'Three', 'All four'][len(sig)]} of the four contrasts survived adjustment. " if sig else
            'None of the four contrasts survived adjustment, so the ablation does not isolate a measurable contribution of the '
            'conditioning components at this ratio; non-rejection is not equivalence. ')
