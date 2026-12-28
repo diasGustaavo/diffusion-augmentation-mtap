@@ -3,6 +3,7 @@
     "name": "augmented_controlled_mix",
     "dataset_root": "datasets/augmented_controlled_mix",
     "output_dir_name": "augmented_controlled_mix_efficientnetv2b0",
-    "augmentation_mode": "none"
+    "augmentation_mode": "none",
+    "selection_dataset_id": "generalist"
   }
 ]

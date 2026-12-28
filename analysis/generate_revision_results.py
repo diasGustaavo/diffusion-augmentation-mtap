@@ -1,0 +1,193 @@
+"""Generate the LaTeX for the R2 revision analyses from the audited analysis outputs.
+
+Writes ../manuscript/r2/generated_revision/{analyses.tex}. Numbers are read from the CSV/JSON
+files in this directory; do not edit the generated file by hand.
+"""
+import csv
+import json
+from pathlib import Path
+
+HERE = Path(__file__).parent
+OUT = HERE.parent / 'manuscript' / 'r2' / 'generated_revision'
+OUT.mkdir(parents=True, exist_ok=True)
+NAMES = {'real_only': 'Real only', 'traditional_10to1': 'Traditional', 'generative_lora_10to1': 'Generative + LoRA',
+         'generative_no_lora_10to1': 'Generative, no LoRA', 'combined_lora_10to1': 'Combined + LoRA',
+         'combined_no_lora_10to1': 'Combined, no LoRA'}
+MAIN = list(NAMES)
+DS = {'architecture': 'Architecture', 'generalist': 'ImageNet subset'}
+pct = lambda x: f'{100 * float(x):.2f}'
+
+
+def table(caption, label, header, rows, note, spec):
+    body = '\n'.join(' & '.join(r) + r' \\' if not r[0].startswith('\\') else r[0] for r in rows)
+    return (f'\\begin{{table}}[!htbp]\n\\centering\\footnotesize\\setlength{{\\tabcolsep}}{{4pt}}\n\\caption{{{caption}}}\\label{{{label}}}\n'
+            f'\\begin{{tabular}}{{{spec}}}\n\\toprule\n{header} \\\\\n\\midrule\n{body}\n\\bottomrule\n\\end{{tabular}}\n'
+            f'\\par\\smallskip{{\\footnotesize\\raggedright {note}\\par}}\n\\end{{table}}\n')
+
+
+parts = []
+# --- Ensemble vs single fold, calibration -------------------------------------------------
+cal = {(r['dataset'], r['condition']): r for r in csv.DictReader((HERE / 'calibration_ensemble.csv').open())}
+rows = []
+for ds in DS:
+    rows.append([f'\\multicolumn{{7}}{{@{{}}l}}{{\\textbf{{{DS[ds]}}}, $n={cal[(ds, "real_only")]["n"]}$}} \\\\'])
+    for c in MAIN:
+        r = cal[(ds, c)]
+        rows.append([NAMES[c], pct(r['ensemble_accuracy']),
+                     f"{pct(r['single_acc_mean'])} $\\pm$ {pct(r['single_acc_sd'])}",
+                     f"{float(r['ensemble_ece']):.3f}", f"{float(r['ensemble_brier']):.3f}",
+                     f"{float(r['ensemble_nll']):.3f}", f"{float(r['single_ece_mean']):.3f}"])
+parts.append('\\subsection{Model unit and calibration}\\label{sec:calibration}\n\n'
+             'Every primary estimate is the five-fold probability ensemble. Table~\\ref{tab:calibration} '
+             'compares it with the individual fold models and reports calibration on the same test images. '
+             'The ensemble is more accurate than an average fold model in every condition, and the strategy '
+             'ordering at 10:1 is the same for single models. The combined conditions also have the lowest Brier '
+             'score \\cite{brier1950} and negative log-likelihood (NLL) in both datasets; expected calibration error (ECE) follows \\cite{guo2017calibration}.\n\n' + table(
+    'Test accuracy of the five-fold ensemble and of the individual fold models (mean $\\pm$ SD over folds), '
+    'with calibration of the ensemble. 10:1 for all augmented conditions; heads A/G; training seed 42.',
+    'tab:calibration', 'Condition & Ens.\\ acc.\\ (\\%) & Fold acc.\\ (\\%) & ECE & Brier & NLL & Fold ECE',
+    rows, 'Ens.: five-fold probability ensemble. ECE: expected calibration error (15 equal-width bins). '
+    'Fold SD describes variation between fold models, not a confidence interval. LoRA: low-rank adaptation.',
+    '@{}lrrrrrr@{}'))
+
+# --- Same-building audit -------------------------------------------------------------------
+b = json.loads((HERE / 'building_test_subset.json').read_text())
+ex = b['excluded_counts']
+rows = []
+for c in MAIN:
+    rows.append([NAMES[c]] + [pct(b[s]['accuracy'][c]) for s in ('full', 'lenient_clean', 'strict_clean')])
+rq2 = {(r['reference'], r['comparison']): r for r in b['strict_clean']['contrasts']['rq2']}
+rq2_rows = []
+for ratio in ('2to1', '5to1', '10to1'):
+    for ref in ('traditional', 'generative_lora'):
+        r = rq2[(f'{ref}_{ratio}', f'combined_lora_{ratio}')]
+        qf = '$<0.001$' if r['q'] < 0.001 else f"{r['q']:.3f}"
+        rq2_rows.append([ratio.replace('to', ':'), 'Traditional' if ref == 'traditional' else 'Gen.\\ + LoRA',
+                         f"{r['delta_pp']:.2f}", f"{r['b']}/{r['c']}", qf])
+parts.append(
+    '\\subsection{Same-building audit of the architecture test set}\\label{sec:building-audit}\n\n'
+    'Distinct photographs of the same building can fall in different splits, so a classifier could recognise '
+    'a building rather than a style. No exact or near-exact duplicate was found between splits (64-bit '
+    'difference hash, Hamming distance $\\leq 6$). We then compared every real external-validation and test '
+    'image with all real training images using ImageNet EfficientNetV2-B0 features, and manually inspected '
+    f'every test image whose most similar training image had cosine similarity $\\geq 0.70$ (115 of 190). '
+    f'Of these, {ex["same"]} showed the same building as a training image, {ex["probable"]} probably did, and '
+    f'{ex["uncertain"]} were uncertain. In the ImageNet subset, the seven test candidates were different photographs. '
+    'Pairs below the threshold were not inspected, so the audit can miss same-building pairs with dissimilar views.\n\n'
+    'Table~\\ref{tab:building-audit} recomputes the test results after removing the flagged images, using the '
+    'same frozen predictions. Accuracy decreases by about five percentage points in every condition, but the '
+    'ordering of strategies is unchanged. In the strict subset, combined augmentation with LoRA still exceeds '
+    'traditional augmentation at all three ratios after adjustment, whereas its advantage over generative '
+    'augmentation remains significant only at 2:1 (Table~\\ref{tab:building-rq2}).\n\n'
+    + table('Architecture test accuracy (\\%) on the full test set and after removing test images that show a '
+            'building present in training. Head A, seed 42, 10:1.', 'tab:building-audit',
+            f'Condition & Full ($n={b["full"]["n"]}$) & Lenient ($n={b["lenient_clean"]["n"]}$) & Strict ($n={b["strict_clean"]["n"]}$)',
+            rows, 'Lenient: removes images judged to show the same building. Strict: also removes probable '
+            'and uncertain cases. LoRA: low-rank adaptation.', '@{}lrrr@{}')
+    + table('Combined augmentation with LoRA versus each isolated strategy on the strict building-disjoint '
+            'architecture test subset.', 'tab:building-rq2', 'Ratio & Reference & $\\Delta$ pp & $b/c$ & $q$',
+            rq2_rows, 'Exact McNemar test with Benjamini--Hochberg adjustment within the six contrasts; '
+            '$b$/$c$: images correct only for the reference/combined model. pp: percentage points.',
+            '@{}llrrr@{}'))
+
+# --- Label fidelity and generation diagnostics ---------------------------------------------
+lf = {(r['dataset'], r['pool'], r['judge']): r for r in csv.DictReader((HERE / 'label_fidelity.csv').open())}
+gd = json.loads((HERE / 'generator_diagnostics.json').read_text())
+rows = []
+pools = (('real_heldout', 'Held-out real'), ('traditional_10to1', 'Traditional'),
+         ('generative_lora_10to1', 'Generative + LoRA'), ('generative_no_lora_10to1', 'Generative, no LoRA'))
+for ds in DS:
+    rows.append([f'\\multicolumn{{7}}{{@{{}}l}}{{\\textbf{{{DS[ds]}}}, reference: {gd[ds]["real_train_count"]} real training images}} \\\\'])
+    for key, name in pools:
+        m = gd[ds]['comparisons'][key]
+        ci = '--' if key == 'real_heldout' else f"[{m['fid_equal_n_ci95'][0]:.1f}, {m['fid_equal_n_ci95'][1]:.1f}]"
+        mem = m.get('memorisation', {})
+        rows.append([name, f"{m['fid_equal_n_mean']:.1f}", ci, f"{m['kid_x1000_mean']:.2f}",
+                     f"{m['precision_k3']:.2f}", f"{m['recall_k3']:.2f}",
+                     f"{100 * mem['share_above_real_p99_to_own_reference']:.1f}" if mem else '--'])
+fid_table = table('Generation diagnostics for the complete 10:1 pools against the real training images, at '
+                  'equal sample size.', 'tab:generator-diagnostics',
+                  'Pool & FID & 95\\% interval & KID$\\times10^3$ & Prec. & Rec. & Mem.\\ (\\%)', rows,
+                  'FID: Fr\\\'echet Inception Distance, mean of 20 random subsamples of the size of the real '
+                  'training set, with percentile interval; the held-out real set has that size already. KID: kernel '
+                  'inception distance (cubic kernel, 100 subsets). Prec./Rec.: precision and recall with $k=3$ '
+                  'nearest neighbours in Inception-V3 features. Mem.: share of generated images whose similarity to '
+                  'their own reference exceeds the 99th percentile of real-to-real nearest-neighbour similarity. '
+                  'LoRA: low-rank adaptation.', '@{}lrrrrrr@{}')
+rows = []
+for ds in DS:
+    for pool, name in (('generative_lora_10to1', 'Generative + LoRA'), ('generative_no_lora_10to1', 'Generative, no LoRA'),
+                       ('test_real', 'Real test images')):
+        s = lf[(ds, pool, 'scratch_real_only_5fold')]
+        i = lf.get((ds, pool, 'imagenet_inceptionv3'))
+        rows.append([DS[ds] if pool.startswith('generative_lora') else '', name, s['n'], pct(s['agreement']),
+                     pct(i['agreement']) if i else '--', pct(i['top5_1000way']) if i else '--'])
+lf_table = table('Label fidelity: agreement between the intended class of each image and the prediction of '
+                 'classifiers that never saw generated images.', 'tab:label-fidelity',
+                 'Dataset & Images & $n$ & Real-only (\\%) & Inception (\\%) & Inception top-5 (\\%)', rows,
+                 'Real-only: five-fold ensemble trained on real training images only (heads A/G). Inception: '
+                 'ImageNet-trained Inception-V3 restricted to the ten subset classes; top-5 over all 1,000 classes. '
+                 'The real-only judge is weak, so its agreement is interpreted relative to its accuracy on real test images.',
+                 '@{}llrrrr@{}')
+parts.append(
+    '\\subsection{Label fidelity and generation diagnostics}\\label{sec:fidelity}\n\n'
+    'Table~\\ref{tab:label-fidelity} measures whether generated images depict their intended class, using judges '
+    'that never saw generated images. For the ImageNet subset, an ImageNet-trained Inception-V3 assigns the '
+    'intended class among the ten classes to 96\\% of generated images, close to its 98.8\\% on real test '
+    'images. The real-only classifiers agree with the intended class about as often on generated images as on '
+    'real test images. LoRA does not change these values. Table~\\ref{tab:generator-diagnostics} compares the '
+    'pools with the real training images at equal sample size, adding the kernel inception distance (KID) \\cite{binkowski2018mmd} and generative precision and recall \\cite{kynkaanniemi2019precision}. In architecture, the FID of the generated pools '
+    'is close to the FID between two disjoint sets of real photographs, and the intervals with and without LoRA '
+    'overlap. Generated images have high precision but lower recall than traditional derivatives, which stay '
+    'closest to the real images because they are transformed copies. Few generated images are closer to their '
+    'own reference than the closest real pairs, so we found no evidence of copying.\n\n' + lf_table + fid_table)
+
+# --- Robustness and OOD --------------------------------------------------------------------
+rb = {(r['dataset'], r['condition']): r for r in csv.DictReader((HERE / 'robustness_ood.csv').open())}
+rows = []
+for ds in DS:
+    rows.append([f'\\multicolumn{{8}}{{@{{}}l}}{{\\textbf{{{DS[ds]}}}}} \\\\'])
+    for c in MAIN:
+        r = rb[(ds, c)]
+        rows.append([NAMES[c]] + [pct(r[f'acc_{k}']) for k in ('clean', 'blur', 'noise', 'jpeg', 'dark', 'contrast')]
+                    + [f"{float(r['ood_auroc_msp']):.2f}"])
+parts.append(
+    '\\subsection{Robustness to corruptions and out-of-distribution inputs}\\label{sec:robustness}\n\n'
+    'Table~\\ref{tab:robustness} applies five common corruptions \\cite{hendrycks2019corruptions} to the real test images and uses the other dataset '
+    'as out-of-distribution (OOD) input. The combined conditions keep the highest accuracy under every corruption '
+    'in architecture and under most corruptions in the ImageNet subset. No condition detects OOD inputs reliably '
+    'from its maximum softmax probability \\cite{hendrycks2017baseline}: the AUROC stays near or below chance, so augmentation did not provide '
+    'OOD awareness.\n\n' + table(
+        'Test accuracy (\\%) under corruptions and maximum-softmax OOD detection AUROC. 10:1; heads A/G; seed 42.',
+        'tab:robustness', 'Condition & Clean & Blur & Noise & JPEG & Dark & Contr. & OOD AUROC', rows,
+        'Blur: Gaussian, $\\sigma=2$ px. Noise: Gaussian, $\\sigma=20$ grey levels. JPEG: quality 15. Dark: '
+        'brightness $\\times0.5$. Contr.: contrast $\\times0.4$. OOD: test images of the other dataset. '
+        'LoRA: low-rank adaptation.', '@{}lrrrrrrr@{}'))
+
+# --- Grad-CAM -------------------------------------------------------------------------------
+gc = json.loads((HERE / 'gradcam_quantitative.json').read_text())
+rows = []
+for key, v in gc.items():
+    ds, cond = key.split('/')
+    rows.append([DS[ds], NAMES[cond], str(v['n_images']), f"{v['deletion_auc_gradcam']:.2f} / {v['deletion_auc_random']:.2f}",
+                 f"{v['insertion_auc_gradcam']:.2f} / {v['insertion_auc_random']:.2f}",
+                 f"{100 * v['insertion_better_than_random_share']:.0f}", f"{v['randomisation_spearman_median']:.2f}"])
+parts.append(
+    '\\subsection{Quantitative saliency evaluation}\\label{sec:saliency}\n\n'
+    'We evaluate Grad-CAM \\cite{selvaraju2017} on every test image instead of selected examples '
+    '(Table~\\ref{tab:saliency}). Deleting the most salient pixels first lowers the predicted-class probability '
+    'faster than a random order, and inserting them first restores it faster; the difference is larger for the '
+    'combined model. After re-initialising the dense head, the maps are essentially uncorrelated with the '
+    'trained maps (median Spearman correlation near zero or negative), so the maps depend on the learned '
+    'parameters. These results show that the maps identify regions that matter for the model. They do not show '
+    'which architectural parts the model uses, because no part annotations are available.\n\n' + table(
+        'Grad-CAM deletion and insertion areas under the curve (Grad-CAM order / random order) and model-randomisation '
+        'sanity check, fold-1 models, all test images.', 'tab:saliency',
+        'Dataset & Model & $n$ & Deletion AUC & Insertion AUC & Ins.\\ $>$ rand.\\ (\\%) & Rand.\\ $\\rho$', rows,
+        'Deletion: lower is better; insertion: higher is better. Ins.\\ $>$ rand.: share of images whose insertion '
+        'AUC exceeds the random-order AUC. Rand.\\ $\\rho$: median Spearman correlation between the maps of the '
+        'trained model and of the same model with re-initialised dense head (low values pass the check). '
+        'LoRA: low-rank adaptation.', '@{}llrrrrr@{}'))
+
+(OUT / 'analyses.tex').write_text('% Generated by mtap_revision/analysis/generate_revision_results.py\n\n' + '\n'.join(parts))
+print('wrote', OUT / 'analyses.tex')

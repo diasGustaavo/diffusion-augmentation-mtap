@@ -11,3 +11,6 @@ __pycache__/
 .ipynb_checkpoints/
 *.keras
 *.h5
+
+# local backups
+*.pre_*

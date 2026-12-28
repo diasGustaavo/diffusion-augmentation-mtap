@@ -1,0 +1,285 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/diffusion-augmentation/lineage_manifest.schema.json",
+  "title": "Image source-lineage manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "records",
+    "adapters",
+    "generation_runs",
+    "traditional_runs"
+  ],
+  "properties": {
+    "schema_version": {"const": 2},
+    "parent_manifest_sha256": {
+      "type": ["string", "null"],
+      "pattern": "^[A-Fa-f0-9]{64}$"
+    },
+    "dataset_build_fingerprint": {
+      "type": ["string", "null"],
+      "pattern": "^[A-Fa-f0-9]{64}$"
+    },
+    "dataset_condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cell_id",
+        "strategy",
+        "added_to_real_ratio",
+        "synthetic_to_real_ratio",
+        "traditional_to_real_ratio",
+        "adapter_condition",
+        "control_condition"
+      ],
+      "properties": {
+        "cell_id": {"type": "string", "minLength": 1},
+        "strategy": {"type": "string", "minLength": 1},
+        "added_to_real_ratio": {"type": "string", "pattern": "^[0-9]+(?:\\.[0-9]+)?:1$"},
+        "synthetic_to_real_ratio": {"type": "string", "pattern": "^[0-9]+(?:\\.[0-9]+)?:1$"},
+        "traditional_to_real_ratio": {"type": "string", "pattern": "^[0-9]+(?:\\.[0-9]+)?:1$"},
+        "adapter_condition": {"enum": ["lora", "no_lora", "none", "mixed"]},
+        "control_condition": {"type": "string", "minLength": 1}
+      }
+    },
+    "records": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "split",
+          "class_name",
+          "source_id",
+          "role",
+          "source_path",
+          "generation_id",
+          "traditional_id"
+        ],
+        "properties": {
+          "path": {"type": "string", "minLength": 1},
+          "split": {"enum": ["train", "val", "test", "treinamento", "validacao", "teste"]},
+          "class_name": {"type": "string", "minLength": 1},
+          "source_id": {"type": "string", "minLength": 1},
+          "role": {"enum": ["real", "synthetic", "traditional"]},
+          "source_path": {"type": "string", "minLength": 1},
+          "generation_id": {"type": ["string", "null"]},
+          "traditional_id": {"type": ["string", "null"]}
+        },
+        "allOf": [
+          {
+            "if": {"properties": {"role": {"const": "synthetic"}}},
+            "then": {
+              "properties": {
+                "generation_id": {"type": "string", "minLength": 1},
+                "traditional_id": {"type": "null"}
+              }
+            },
+            "else": {"properties": {"generation_id": {"type": "null"}}}
+          },
+          {
+            "if": {"properties": {"role": {"const": "traditional"}}},
+            "then": {"properties": {"traditional_id": {"type": "string", "minLength": 1}}},
+            "else": {"properties": {"traditional_id": {"type": "null"}}}
+          }
+        ]
+      }
+    },
+    "adapters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "adapter_id",
+          "class_name",
+          "checkpoint_sha256",
+          "fit_source_ids",
+          "training_config_sha256",
+          "training_dataset_inventory_sha256",
+          "trainer_revision",
+          "checkpoint_path",
+          "training_config_path",
+          "training_dataset_inventory_path"
+        ],
+        "properties": {
+          "adapter_id": {"type": "string", "minLength": 1},
+          "class_name": {"type": "string", "minLength": 1},
+          "checkpoint_sha256": {"type": "string", "pattern": "^[A-Fa-f0-9]{64}$"},
+          "fit_source_ids": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"type": "string", "minLength": 1},
+            "uniqueItems": true
+          },
+          "training_config_sha256": {"type": "string", "pattern": "^[A-Fa-f0-9]{64}$"},
+          "training_dataset_inventory_sha256": {"type": "string", "pattern": "^[A-Fa-f0-9]{64}$"},
+          "trainer_revision": {"type": "string", "minLength": 1},
+          "checkpoint_path": {"type": "string", "minLength": 1},
+          "training_config_path": {"type": "string", "minLength": 1},
+          "training_dataset_inventory_path": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "generation_runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "generation_id",
+          "pool_id",
+          "pool_ratio",
+          "generator_fit_source_ids",
+          "adapter_condition",
+          "adapter_id",
+          "adapter_class_name",
+          "generation_slot_id",
+          "generation_intent_sha256",
+          "generation_seed",
+          "caption_seed",
+          "guidance",
+          "steps",
+          "sampler",
+          "scheduler",
+          "workflow_sha256",
+          "entrypoint_sha256",
+          "imported_core_sha256",
+          "base_model_sha256",
+          "text_encoder_sha256",
+          "vae_sha256",
+          "checkpoint_sha256"
+        ],
+        "properties": {
+          "generation_id": {"type": "string", "minLength": 1},
+          "pool_id": {"type": "string", "minLength": 1},
+          "pool_ratio": {"type": "string", "pattern": "^[0-9]+(?:\\.[0-9]+)?:1$"},
+          "generator_fit_source_ids": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1},
+            "uniqueItems": true
+          },
+          "adapter_condition": {"enum": ["lora", "no_lora"]},
+          "adapter_id": {"type": ["string", "null"]},
+          "adapter_class_name": {"type": ["string", "null"]},
+          "generation_slot_id": {"type": "string", "minLength": 1},
+          "generation_intent_sha256": {"type": "string", "pattern": "^[A-Fa-f0-9]{64}$"},
+          "generation_seed": {"type": "integer", "minimum": 0},
+          "caption_seed": {"type": "integer", "minimum": 0},
+          "guidance": {"type": "number", "minimum": 0},
+          "steps": {"type": "integer", "minimum": 1},
+          "sampler": {"type": "string", "minLength": 1},
+          "scheduler": {"type": "string", "minLength": 1},
+          "workflow_sha256": {"type": "string", "pattern": "^[A-Fa-f0-9]{64}$"},
+          "entrypoint_sha256": {"type": "string", "pattern": "^[A-Fa-f0-9]{64}$"},
+          "runtime_stack_identity_sha256": {
+            "type": "string",
+            "pattern": "^[A-Fa-f0-9]{64}$"
+          },
+          "imported_core_sha256": {
+            "type": ["string", "null"],
+            "pattern": "^[A-Fa-f0-9]{64}$"
+          },
+          "base_model_sha256": {"type": "string", "pattern": "^[A-Fa-f0-9]{64}$"},
+          "text_encoder_sha256": {"type": "string", "pattern": "^[A-Fa-f0-9]{64}$"},
+          "vae_sha256": {"type": "string", "pattern": "^[A-Fa-f0-9]{64}$"},
+          "checkpoint_sha256": {
+            "type": ["string", "null"],
+            "pattern": "^[A-Fa-f0-9]{64}$"
+          },
+          "validation_fold": {"type": "integer", "minimum": 1}
+        },
+        "allOf": [
+          {
+            "if": {"properties": {"adapter_condition": {"const": "lora"}}},
+            "then": {
+              "properties": {
+                "generator_fit_source_ids": {"minItems": 1},
+                "adapter_id": {"type": "string", "minLength": 1},
+                "adapter_class_name": {"type": "string", "minLength": 1},
+                "checkpoint_sha256": {"type": "string", "pattern": "^[A-Fa-f0-9]{64}$"}
+              }
+            },
+            "else": {
+              "properties": {
+                "generator_fit_source_ids": {"maxItems": 0},
+                "adapter_id": {"type": "null"},
+                "adapter_class_name": {"type": "null"},
+                "checkpoint_sha256": {"type": "null"}
+              }
+            }
+          }
+        ]
+      }
+    },
+    "traditional_runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "traditional_id",
+          "source_id",
+          "class_name",
+          "transformation_index",
+          "seed",
+          "base_seed",
+          "seed_derivation_revision",
+          "recipe_sha256",
+          "implementation_sha256",
+          "implementation_revision",
+          "implementation_path",
+          "software_versions",
+          "parameters"
+        ],
+        "properties": {
+          "traditional_id": {"type": "string", "minLength": 1},
+          "source_id": {"type": "string", "minLength": 1},
+          "class_name": {"type": "string", "minLength": 1},
+          "transformation_index": {"type": "integer", "minimum": 0},
+          "seed": {"type": "integer", "minimum": 0},
+          "base_seed": {"type": "integer", "minimum": 0},
+          "seed_derivation_revision": {"const": "sha256-base-source-index-v1"},
+          "recipe_sha256": {"type": "string", "pattern": "^[A-Fa-f0-9]{64}$"},
+          "implementation_sha256": {"type": "string", "pattern": "^[A-Fa-f0-9]{64}$"},
+          "implementation_revision": {"type": "string", "minLength": 1},
+          "implementation_path": {"type": "string", "minLength": 1},
+          "software_versions": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {"type": "string", "minLength": 1}
+          },
+          "parameters": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "rotation_range_degrees",
+              "width_shift_range_fraction",
+              "height_shift_range_fraction",
+              "shear_range",
+              "zoom_range",
+              "horizontal_flip",
+              "fill_mode",
+              "brightness_range",
+              "contrast_range"
+            ],
+            "properties": {
+              "rotation_range_degrees": {"const": 5.0},
+              "width_shift_range_fraction": {"const": 0.1},
+              "height_shift_range_fraction": {"const": 0.1},
+              "shear_range": {"const": 0.1},
+              "zoom_range": {"const": 0.1},
+              "horizontal_flip": {"const": true},
+              "fill_mode": {"const": "nearest"},
+              "brightness_range": {"type": "null"},
+              "contrast_range": {"type": "null"}
+            }
+          }
+        }
+      }
+    }
+  }
+}

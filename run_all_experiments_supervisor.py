@@ -10,6 +10,20 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from experiment_protocol import (
+    CANONICAL_BATCH_SIZE,
+    CANONICAL_EARLY_STOPPING_PATIENCE,
+    CANONICAL_EPOCHS,
+    CANONICAL_FREEZE_BASE,
+    CANONICAL_LEARNING_RATE,
+    CANONICAL_MOMENTUM,
+    CANONICAL_OPTIMIZER_NAME,
+    CANONICAL_REDUCE_LR_MIN_LR,
+    CANONICAL_REDUCE_LR_PATIENCE,
+    CANONICAL_USE_IMAGENET_WEIGHTS,
+    CANONICAL_WEIGHT_DECAY,
+)
+
 
 def now_iso() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
@@ -22,26 +36,43 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--workspace-root", default="/home/guga/masters")
     parser.add_argument("--python-bin", default="")
     parser.add_argument("--restart-delay-seconds", type=int, default=15)
-    parser.add_argument("--max-restarts", type=int, default=0, help="0 significa ilimitado.")
+    parser.add_argument("--max-restarts", type=int, default=3)
     parser.add_argument("--child-log-path", default="")
     parser.add_argument("--supervisor-log-path", default="")
     parser.add_argument("--status-path", default="")
     parser.add_argument("--experiment-specs-path", default="")
     parser.add_argument("--output-suffix", default="")
     parser.add_argument("--summary-name", default="")
-    parser.add_argument("--use-imagenet-weights", action="store_true")
-    parser.add_argument("--unfreeze-base", action="store_true")
-    parser.add_argument("--batch-size", type=int, default=32)
-    parser.add_argument("--epochs", type=int, default=300)
-    parser.add_argument("--learning-rate", type=float, default=1e-5)
-    parser.add_argument("--early-stopping-patience", type=int, default=30)
-    parser.add_argument("--optimizer-name", default="sgd")
-    parser.add_argument("--momentum", type=float, default=0.9)
-    parser.add_argument("--weight-decay", type=float, default=5e-4)
-    parser.add_argument("--reduce-lr-patience", type=int, default=10)
-    parser.add_argument("--reduce-lr-min-lr", type=float, default=1e-7)
+    weights = parser.add_mutually_exclusive_group()
+    weights.add_argument("--use-imagenet-weights", dest="use_imagenet_weights", action="store_true")
+    weights.add_argument("--no-imagenet-weights", dest="use_imagenet_weights", action="store_false")
+    parser.set_defaults(use_imagenet_weights=CANONICAL_USE_IMAGENET_WEIGHTS)
+    backbone = parser.add_mutually_exclusive_group()
+    backbone.add_argument("--freeze-base", dest="unfreeze_base", action="store_false")
+    backbone.add_argument("--unfreeze-base", dest="unfreeze_base", action="store_true")
+    parser.set_defaults(unfreeze_base=not CANONICAL_FREEZE_BASE)
+    parser.add_argument("--batch-size", type=int, default=CANONICAL_BATCH_SIZE)
+    parser.add_argument("--epochs", type=int, default=CANONICAL_EPOCHS)
+    parser.add_argument("--learning-rate", type=float, default=CANONICAL_LEARNING_RATE)
+    parser.add_argument("--early-stopping-patience", type=int, default=CANONICAL_EARLY_STOPPING_PATIENCE)
+    parser.add_argument("--optimizer-name", default=CANONICAL_OPTIMIZER_NAME)
+    parser.add_argument("--momentum", type=float, default=CANONICAL_MOMENTUM)
+    parser.add_argument("--weight-decay", type=float, default=CANONICAL_WEIGHT_DECAY)
+    parser.add_argument("--reduce-lr-patience", type=int, default=CANONICAL_REDUCE_LR_PATIENCE)
+    parser.add_argument("--reduce-lr-min-lr", type=float, default=CANONICAL_REDUCE_LR_MIN_LR)
     parser.add_argument("--no-resume-training", action="store_true")
     parser.add_argument("--smoke-test", action="store_true")
+    test_group = parser.add_mutually_exclusive_group()
+    test_group.add_argument("--defer-test-evaluation", dest="defer_test_evaluation", action="store_true")
+    test_group.add_argument("--evaluate-test", dest="defer_test_evaluation", action="store_false")
+    parser.set_defaults(defer_test_evaluation=True)
+    parser.add_argument("--post-selection-sensitivity", action="store_true")
+    parser.add_argument("--global-head-selection", default="")
+    parser.add_argument("--selection-plan", default="")
+    parser.add_argument("--selection-campaign-id", default="")
+    parser.add_argument("--allow-legacy-ungrouped-cv", action="store_true")
+    parser.add_argument("--skip-real-source-hash-check", action="store_true")
+    parser.add_argument("--strict-generator-fold-isolation", action="store_true")
     parser.add_argument("--cpu-only", action="store_true")
     parser.add_argument(
         "--stall-timeout-seconds",
@@ -75,7 +106,8 @@ def write_status(status_path: Path, payload: dict[str, object]) -> None:
 
 
 def build_child_command(args: argparse.Namespace, workspace_root: Path, python_bin: str) -> list[str]:
-    command = [python_bin, str(workspace_root / "run_all_experiments.py"), "--workspace-root", str(workspace_root)]
+    script_path = Path(__file__).resolve().parent / "run_all_experiments.py"
+    command = [python_bin, str(script_path), "--workspace-root", str(workspace_root)]
     if args.experiment_specs_path:
         command.extend(["--experiment-specs-path", args.experiment_specs_path])
     if args.output_suffix:
@@ -84,8 +116,12 @@ def build_child_command(args: argparse.Namespace, workspace_root: Path, python_b
         command.extend(["--summary-name", args.summary_name])
     if args.use_imagenet_weights:
         command.append("--use-imagenet-weights")
+    else:
+        command.append("--no-imagenet-weights")
     if args.unfreeze_base:
         command.append("--unfreeze-base")
+    else:
+        command.append("--freeze-base")
     command.extend(
         [
             "--batch-size",
@@ -112,6 +148,30 @@ def build_child_command(args: argparse.Namespace, workspace_root: Path, python_b
         command.append("--no-resume-training")
     if args.smoke_test:
         command.append("--smoke-test")
+    if args.defer_test_evaluation:
+        command.append("--defer-test-evaluation")
+        if not args.allow_legacy_ungrouped_cv:
+            if not args.selection_plan or not args.selection_campaign_id:
+                raise ValueError(
+                    "Validation requires --selection-plan and --selection-campaign-id."
+                )
+            command.extend(["--selection-plan", args.selection_plan])
+            command.extend(["--selection-campaign-id", args.selection_campaign_id])
+    else:
+        command.append("--evaluate-test")
+        if not args.global_head_selection:
+            raise ValueError("--evaluate-test requires --global-head-selection.")
+        command.extend(["--global-head-selection", args.global_head_selection])
+    if getattr(args, "post_selection_sensitivity", False):
+        command.append("--post-selection-sensitivity")
+    if getattr(args, "post_selection_sensitivity", False) and args.defer_test_evaluation:
+        raise ValueError("--post-selection-sensitivity requires --evaluate-test.")
+    if args.allow_legacy_ungrouped_cv:
+        command.append("--allow-legacy-ungrouped-cv")
+    if args.skip_real_source_hash_check:
+        command.append("--skip-real-source-hash-check")
+    if args.strict_generator_fold_isolation:
+        command.append("--strict-generator-fold-isolation")
     return command
 
 
@@ -148,7 +208,7 @@ def main() -> None:
     )
 
     while not requested_stop:
-        if args.max_restarts and restart_count > args.max_restarts:
+        if restart_count > args.max_restarts:
             append_log(supervisor_log_path, f"Limite de reinicios atingido: {args.max_restarts}.")
             write_status(
                 status_path,
@@ -160,7 +220,7 @@ def main() -> None:
                     "supervisor_log_path": str(supervisor_log_path),
                 },
             )
-            break
+            raise SystemExit(1)
 
         command = build_child_command(args, workspace_root, python_bin)
         if args.use_ionice:
@@ -178,6 +238,7 @@ def main() -> None:
             else:
                 env.setdefault("CUDA_VISIBLE_DEVICES", "0")
             env.setdefault("TF_XLA_FLAGS", "--tf_xla_auto_jit=0 --tf_xla_enable_xla_devices=false")
+            child_started_at = time.time()
             child_process = subprocess.Popen(
                 command,
                 stdout=child_log,
@@ -277,11 +338,32 @@ def main() -> None:
             )
             break
 
+        child_runtime_seconds = time.time() - child_started_at
+        if not stalled and child_runtime_seconds < 60:
+            append_log(
+                supervisor_log_path,
+                f"Deterministic fast failure after {child_runtime_seconds:.1f}s; refusing restart loop.",
+            )
+            write_status(
+                status_path,
+                {
+                    "status": "failed_fast_no_restart",
+                    "updated_at": now_iso(),
+                    "restart_count": restart_count,
+                    "return_code": return_code,
+                    "child_runtime_seconds": child_runtime_seconds,
+                    "child_log_path": str(child_log_path),
+                    "supervisor_log_path": str(supervisor_log_path),
+                },
+            )
+            raise SystemExit(return_code or 1)
+
         restart_count += 1
         restart_reason = "stalled" if stalled else "crashed"
+        restart_delay = min(args.restart_delay_seconds * (2 ** min(restart_count - 1, 5)), 300)
         append_log(
             supervisor_log_path,
-            f"Child process {restart_reason} with return_code={return_code}. Restart {restart_count} in {args.restart_delay_seconds}s.",
+            f"Child process {restart_reason} with return_code={return_code}. Restart {restart_count} in {restart_delay}s.",
         )
         write_status(
             status_path,
@@ -291,12 +373,12 @@ def main() -> None:
                 "restart_count": restart_count,
                 "return_code": return_code,
                 "restart_reason": restart_reason,
-                "next_restart_in_seconds": args.restart_delay_seconds,
+                "next_restart_in_seconds": restart_delay,
                 "child_log_path": str(child_log_path),
                 "supervisor_log_path": str(supervisor_log_path),
             },
         )
-        time.sleep(args.restart_delay_seconds)
+        time.sleep(restart_delay)
 
 
 if __name__ == "__main__":

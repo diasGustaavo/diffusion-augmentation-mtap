@@ -3,12 +3,14 @@
     "name": "augmented",
     "dataset_root": "datasets/augmented_mix_5to1",
     "output_dir_name": "augmented_efficientnetv2b0_mix_5to1",
-    "augmentation_mode": "none"
+    "augmentation_mode": "none",
+    "selection_dataset_id": "generalist"
   },
   {
     "name": "generative_plus_traditional",
     "dataset_root": "datasets/augmented_mix_5to1",
     "output_dir_name": "augmented_efficientnetv2b0_generative_plus_traditional_mix_5to1",
-    "augmentation_mode": "traditional"
+    "augmentation_mode": "traditional",
+    "selection_dataset_id": "generalist"
   }
 ]

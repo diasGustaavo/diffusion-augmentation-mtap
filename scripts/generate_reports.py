@@ -7,12 +7,15 @@ Outputs into reports/ with a date stamp:
 """
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from datetime import date
 from pathlib import Path
 
 import pandas as pd
+
+from experiment_protocol import CLASSIFIER_PROTOCOL_REVISION
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -36,6 +39,7 @@ SUMMARY_FILES = [
     ("Rerun 6 (5:1)", "all_experiments_summary_rerun6_mix_5to1_from_scratch_unfrozen_adamw.json"),
     ("Rerun 7 (2:1)", "all_experiments_summary_rerun7_mix_2to1_from_scratch_unfrozen_adamw.json"),
 ]
+REQUIRED_PROTOCOL_REVISION = CLASSIFIER_PROTOCOL_REVISION
 
 
 def load_rows() -> list[dict]:
@@ -46,8 +50,15 @@ def load_rows() -> list[dict]:
             print(f"[WARN] Missing: {path}", file=sys.stderr)
             continue
         payload = json.loads(path.read_text(encoding="utf-8"))
+        if (
+            not isinstance(payload, dict)
+            or payload.get("schema_version") != 3
+            or payload.get("status") != "completed"
+            or payload.get("protocol_revision") != REQUIRED_PROTOCOL_REVISION
+        ):
+            raise RuntimeError(f"Refusing legacy or incomplete summary: {path}")
         run_key = path.stem
-        for experiment in payload:
+        for experiment in payload["experiments"]:
             exp_name = experiment["experiment_name"]
             for variant in experiment["variant_results"]:
                 rows.append({
@@ -55,8 +66,6 @@ def load_rows() -> list[dict]:
                     "Run": run_label,
                     "Experiment": exp_name,
                     "Variant": variant["variant_name"],
-                    "MethodologyLabel": variant.get("methodology_label", ""),
-                    "ResultsLabel": variant.get("results_label", ""),
                     "ValidationAccuracy": variant.get("validation_accuracy"),
                     "TestAccuracy": variant.get("test_accuracy"),
                     "Interrupted": variant.get("interrupted", False),
@@ -443,6 +452,18 @@ def _table_style() -> TableStyle:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--allow-legacy-test-maxima",
+        action="store_true",
+        help="Generate a clearly legacy sensitivity report that selects maxima on test (not for publication).",
+    )
+    args = parser.parse_args()
+    if not args.allow_legacy_test_maxima:
+        raise SystemExit(
+            "Blocked: this legacy report selects the best variant on test. Use global_head_selection.json "
+            "and paired prediction artifacts for the corrected publication pipeline."
+        )
     REPORTS.mkdir(parents=True, exist_ok=True)
     stamp = date.today().isoformat()
     rows = load_rows()
