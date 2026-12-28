@@ -99,6 +99,8 @@ def fmt(s, sd=True):
 
 
 def table(caption, label, header, rows, note, spec, star=False):
+    fixneg = lambda c: '$-$' + c[1:] if c[:1] == '-' and c[1:2].isdigit() else c
+    rows = [r if len(r) == 1 else [fixneg(c) for c in r] for r in rows]
     body = '\n'.join(r[0] if len(r) == 1 else ' & '.join(r) + r' \\' for r in rows)
     return (f'\\begin{{table}}[!htbp]\n\\centering\\footnotesize\\setlength{{\\tabcolsep}}{{4pt}}\n'
             f'\\caption{{{caption}}}\\label{{{label}}}\n\\begin{{tabular}}{{{spec}}}\n\\toprule\n{header} \\\\\n'
@@ -248,20 +250,20 @@ results['pretrained'] = pre
 im = {c: pre[c]['imagenet']['mean'] for c in MAIN}
 qmin = min(t['q'] for t in pre['mcnemar_vs_traditional_seed42'])
 parts.append(
-    '\\paragraph{ImageNet initialisation} '
-    f"With an ImageNet-initialised backbone (Table~\\ref{{tab:pretrained}}), every architecture condition reached "
+    '\\paragraph{ImageNet initialization} '
+    f"With an ImageNet-initialized backbone (Table~\\ref{{tab:pretrained}}), every architecture condition reached "
     f"{min(im.values()):.2f}--{max(im.values()):.2f}\\%: real-only training rose from "
     f"{pre['real_only']['scratch']['mean']:.2f}\\% to {im['real_only']:.2f}\\%, traditional augmentation reached "
     f"{im['traditional_10to1']:.2f}\\% and Combined + LoRA {im['combined_lora_10to1']:.2f}\\%. "
     f"No condition differed from traditional augmentation after adjustment in the seed-42 ensembles (smallest $q={qmin:.2f}$). "
     f'Pretraining alone thus closes most of the gap that augmentation closes from scratch: the large gains of the primary '
-    f'analysis belong to the data-scarce, randomly initialised regime. With transfer learning, synthetic images added at most '
+    f'analysis belong to the data-scarce, randomly initialized regime. With transfer learning, synthetic images added at most '
     f"{max(im.values()) - im['traditional_10to1']:.1f} pp over traditional augmentation, and no difference was detected statistically.\n")
 parts.append(table(
-    'Architecture test accuracy (\\%) with a randomly initialised and an ImageNet-initialised EfficientNetV2-B0 '
-    '(same heads, splits, data and optimiser; mean over the seeds available for both).', 'tab:pretrained',
+    'Architecture test accuracy (\\%) with a randomly initialized and an ImageNet-initialized EfficientNetV2-B0 '
+    '(same heads, splits, data and optimizer; mean over the seeds available for both).', 'tab:pretrained',
     'Condition & From scratch & ImageNet init. & $\\Delta$ (pp) & Seeds', rows,
-    'The ImageNet subset is not evaluated with ImageNet initialisation, because its classes belong to ImageNet itself. '
+    'The ImageNet subset is not evaluated with ImageNet initialization, because its classes belong to ImageNet itself. '
     'SD over seeds.', '@{}lrrrr@{}'))
 
 # --- 4. Standard augmentation baselines ------------------------------------------------------
@@ -317,7 +319,7 @@ parts.append(
     'but not in the ImageNet subset ('
     f"{bg['generative_lora_10to1_randaugment']['mean'] - bg['real_randaugment_stepmatched']['mean']:+.1f} pp".replace('-', '$-$') + '). '
     'The proposed pipeline should therefore be read as one augmentation source that can complement standard policies '
-    'in a specialised domain, not as a replacement for them.\n')
+    'in a specialized domain, not as a replacement for them.\n')
 parts.append(table(
     'Test accuracy (\\%) of standard augmentation baselines on real images and of the generative conditions. '
     'Real-only policies are step-matched to the 10:1 cells.', 'tab:baselines',
