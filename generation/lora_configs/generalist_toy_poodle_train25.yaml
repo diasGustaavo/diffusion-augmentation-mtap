@@ -5,7 +5,7 @@ config:
   - type: diffusion_trainer
     training_seed: 42
     training_folder: A:\generalist_lora_fix_2026-08-18\output
-    sqlite_db_path: C:\Users\ghmd1\Documents\ai-toolkit\aitk_db.db
+    sqlite_db_path: <AI_TOOLKIT_DIR>\aitk_db.db
     device: cuda
     trigger_word: toy poodle
     performance_log_every: 10
@@ -26,7 +26,7 @@ config:
       save_format: diffusers
       push_to_hub: false
     datasets:
-    - folder_path: A:\generalist_lora_fix_2026-08-18\datasets\toy_poodle
+    - folder_path: <DATASETS_DIR>\toy_poodle
       mask_path: null
       mask_min_value: 0.1
       default_caption: toy poodle

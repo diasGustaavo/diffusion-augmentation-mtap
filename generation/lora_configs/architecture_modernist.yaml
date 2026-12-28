@@ -3,8 +3,8 @@ config:
   name: modernist
   process:
   - type: diffusion_trainer
-    training_folder: C:\Users\ghmd1\Documents\ai-toolkit\output
-    sqlite_db_path: C:\Users\ghmd1\Documents\ai-toolkit\aitk_db.db
+    training_folder: <AI_TOOLKIT_DIR>\output
+    sqlite_db_path: <AI_TOOLKIT_DIR>\aitk_db.db
     device: cuda
     trigger_word: modernist
     performance_log_every: 10
@@ -25,7 +25,7 @@ config:
       save_format: diffusers
       push_to_hub: false
     datasets:
-    - folder_path: C:\Users\ghmd1\Documents\ai-toolkit\datasets/modernist
+    - folder_path: <AI_TOOLKIT_DIR>\datasets/modernist
       mask_path: null
       mask_min_value: 0.1
       default_caption: modernist

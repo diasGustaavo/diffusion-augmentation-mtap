@@ -124,14 +124,15 @@ complete outer-training split.
 
 ## Data
 - **Synthetic images and derived artifacts** (accuracy tables, FID/IS, reports):
-  archived on Zenodo — DOI: *to be added*.
+  archived on Zenodo — https://doi.org/10.5281/zenodo.20754307 (concept DOI; all versions).
 - **Real architectural images**: sourced from third-party websites and therefore
   **not redistributed here**; their sources are described in the Zenodo record.
 - **Generalist (ImageNet) subset**: the ten ImageNet validation classes used are
   listed in the paper; images are governed by the ImageNet terms of use and are not
   redistributed.
 
-Diffusion generation was performed with FLUX.2 [klein] via ComfyUI (not included).
+Diffusion generation was performed with FLUX.2 [klein] via ComfyUI; the API graphs are in `generation/workflows/`,
+the ai-toolkit adapter configurations in `generation/lora_configs/`, and the generation drivers in `generation/scripts/`.
 
 ## Citation
 > G. H. M. Dias, Y. de A. M. Barbosa, T. G. do Rêgo. Combining Diffusion-Based and

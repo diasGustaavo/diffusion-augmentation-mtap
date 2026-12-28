@@ -104,7 +104,7 @@ class ArchitectureClassSpec:
 
 
 LEGACY_ARCHITECTURE_ROOT = (
-    r"C:\Users\ghmd1\Downloads\repo_com_generativa_2_val_certa_imagens_originais"
+    r"C:\Users\<USER>\Downloads\repo_com_generativa_2_val_certa_imagens_originais"
     r"\repo_com_generativa_2_val_certa_imagens_originais\train"
 )
 
@@ -142,7 +142,7 @@ CLASSES = (
         source_lora="neoclassic_fixed.safetensors",
         reference_directory_name="neoclassico",
         source_reference_prompt_dir=(
-            r"C:\Users\ghmd1\Documents\ai-toolkit\datasets\neoclassic"
+            r"C:\Users\<USER>\Documents\ai-toolkit\datasets\neoclassic"
         ),
     ),
     ArchitectureClassSpec(

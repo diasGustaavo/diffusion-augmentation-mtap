@@ -151,23 +151,23 @@ TRAINER_REVISION = (
 
 
 if os.name == "nt":
-    OUTPUT_DIR = Path(r"C:\Users\ghmd1\Documents\ComfyUI\output")
-    OLD_REFERENCE_ROOT = Path(r"C:\Users\ghmd1\Desktop\worst_10_imagenet_val")
+    OUTPUT_DIR = Path(r"C:\Users\<USER>\Documents\ComfyUI\output")
+    OLD_REFERENCE_ROOT = Path(r"C:\Users\<USER>\Desktop\worst_10_imagenet_val")
     TRAIN25_ROOT = Path(r"A:\generalist_lora_fix_2026-08-18")
-    COMFY_LORA_DIR = Path(r"C:\Users\ghmd1\Documents\ComfyUI\models\loras")
-    COMFY_MODELS_DIR = Path(r"C:\Users\ghmd1\Documents\ComfyUI\models")
-    COMFY_USER_DIR = Path(r"C:\Users\ghmd1\Documents\ComfyUI\user")
-    COMFY_CUSTOM_NODES_DIR = Path(r"C:\Users\ghmd1\Documents\ComfyUI\custom_nodes")
+    COMFY_LORA_DIR = Path(r"C:\Users\<USER>\Documents\ComfyUI\models\loras")
+    COMFY_MODELS_DIR = Path(r"C:\Users\<USER>\Documents\ComfyUI\models")
+    COMFY_USER_DIR = Path(r"C:\Users\<USER>\Documents\ComfyUI\user")
+    COMFY_CUSTOM_NODES_DIR = Path(r"C:\Users\<USER>\Documents\ComfyUI\custom_nodes")
     COMFY_CORE_DIR = Path(r"D:\ComfyUI\resources\ComfyUI")
 else:
     # Read-only source auditing is also supported directly from WSL.
     OUTPUT_DIR = Path("/mnt/d/AI_Moved/ComfyUI/output")
-    OLD_REFERENCE_ROOT = Path("/mnt/c/Users/ghmd1/Desktop/worst_10_imagenet_val")
+    OLD_REFERENCE_ROOT = Path("/mnt/c/Users/<USER>/Desktop/worst_10_imagenet_val")
     TRAIN25_ROOT = Path("/mnt/a/generalist_lora_fix_2026-08-18")
-    COMFY_LORA_DIR = Path("/mnt/c/Users/ghmd1/Documents/ComfyUI/models/loras")
+    COMFY_LORA_DIR = Path("/mnt/c/Users/<USER>/Documents/ComfyUI/models/loras")
     COMFY_MODELS_DIR = Path("/mnt/a/AI_Moved/ComfyUI/models")
-    COMFY_USER_DIR = Path("/mnt/c/Users/ghmd1/Documents/ComfyUI/user")
-    COMFY_CUSTOM_NODES_DIR = Path("/mnt/c/Users/ghmd1/Documents/ComfyUI/custom_nodes")
+    COMFY_USER_DIR = Path("/mnt/c/Users/<USER>/Documents/ComfyUI/user")
+    COMFY_CUSTOM_NODES_DIR = Path("/mnt/c/Users/<USER>/Documents/ComfyUI/custom_nodes")
     COMFY_CORE_DIR = Path("/mnt/d/ComfyUI/resources/ComfyUI")
 
 BASE_COMPONENT_PATHS = {
@@ -260,7 +260,7 @@ class ClassSpec:
 
     @property
     def old_reference_prompt_dir(self) -> str:
-        return rf"C:\Users\ghmd1\Desktop\worst_10_imagenet_val\{self.old_directory_name}"
+        return rf"C:\Users\<USER>\Desktop\worst_10_imagenet_val\{self.old_directory_name}"
 
     @property
     def train25_reference_dir(self) -> Path:

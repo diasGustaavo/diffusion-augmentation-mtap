@@ -40,10 +40,13 @@ for ds in DS:
                      f"{float(r['ensemble_ece']):.3f}", f"{float(r['ensemble_brier']):.3f}",
                      f"{float(r['ensemble_nll']):.3f}", f"{float(r['single_ece_mean']):.3f}"])
 parts.append('\\subsection{Model unit and calibration}\\label{sec:calibration}\n\n'
-             'Every primary estimate is the five-fold probability ensemble. Table~\\ref{tab:calibration} '
+             'Every primary estimate is the five-fold probability ensemble, so the reported predictor consists of five EfficientNetV2-B0 '
+             'networks, with about five times the inference time and memory of one fold model; ensemble accuracies should not '
+             'be compared directly with single-model results from other studies, for which the fold-model column is the '
+             'appropriate reference. Table~\\ref{tab:calibration} '
              'compares it with the individual fold models and reports calibration on the same test images. '
              'The ensemble is more accurate than an average fold model in every condition, and the strategy '
-             'ordering at 10:1 is the same for single models. The combined conditions also have the lowest Brier score \\cite{brier1950} in both datasets, and combined augmentation without LoRA has the lowest negative log-likelihood (NLL); expected calibration error (ECE) follows \\cite{guo2017calibration}.\n\n' + table(
+             'ordering at 10:1 is the same for single models. The combined conditions also have the lowest Brier score \\cite{brier1950} in both datasets, and combined augmentation without LoRA has the lowest negative log-likelihood (NLL). Expected calibration error (ECE), computed as in \\cite{guo2017calibration}, does not follow accuracy: in architecture the real-only ensemble has a low ECE (0.067) because it is both inaccurate and unconfident, so we rely mainly on the Brier score and NLL.\n\n' + table(
     'Test accuracy of the five-fold ensemble and of the individual fold models (mean $\\pm$ SD over folds), '
     'with calibration of the ensemble. 10:1 for all augmented conditions; heads A/G; training seed 42.',
     'tab:calibration', 'Condition & Ens.\\ acc.\\ (\\%) & Fold acc.\\ (\\%) & ECE & Brier & NLL & Fold ECE',
@@ -91,6 +94,19 @@ parts.append(
             '$b$/$c$: images correct only for the reference/combined model. pp: percentage points.',
             '@{}llrrr@{}'))
 
+
+SAMPLES = (
+    '\\begin{figure}[!htbp]\n\\centering\n\\includegraphics[width=0.92\\linewidth]{generated_revision/samples_architecture.jpg}\n'
+    '\\caption{Uncurated generated architecture images (random draw, seed 0): one row per style (Baroque, Eclectic, Modernist, '
+    'Neoclassical, Neo-Gothic), two generation slots per row, each shown with LoRA (left) and without LoRA (right) for the same '
+    'reference, prompt, and noise seed. The real references are not shown because the photographs lack documented reproduction '
+    'rights.}\\label{fig:samples-architecture}\n\\end{figure}\n\n'
+    '\\begin{figure}[!htbp]\n\\centering\n\\includegraphics[width=\\linewidth]{generated_revision/samples_generalist.jpg}\n'
+    '\\caption{Uncurated generated ImageNet-subset images (random draw, seed 0), two classes per row in the order English foxhound, '
+    'toy poodle; tiger cat, hair spray; night snake, monastery; spotlight, velvet; plate, seashore. Each triplet shows the real '
+    'reference (ILSVRC 2012 validation image), the output with LoRA, and the output without LoRA.}\\label{fig:samples-generalist}\n'
+    '\\end{figure}\n')
+
 # --- Label fidelity and generation diagnostics ---------------------------------------------
 lf = {(r['dataset'], r['pool'], r['judge']): r for r in csv.DictReader((HERE / 'label_fidelity.csv').open())}
 gd = json.loads((HERE / 'generator_diagnostics.json').read_text())
@@ -135,13 +151,32 @@ parts.append(
     'Table~\\ref{tab:label-fidelity} measures whether generated images depict their intended class, using judges '
     'that never saw generated images. For the ImageNet subset, an ImageNet-trained Inception-V3 assigns the '
     'intended class among the ten classes to 96\\% of generated images, close to its 98.8\\% on real test '
-    'images. The real-only classifiers agree with the intended class about as often on generated images as on '
-    'real test images. LoRA does not change these values. Table~\\ref{tab:generator-diagnostics} compares the '
+    'images. The real-only classifiers, which are weak judges, agree with the intended class on 38.9\\% of the generated '
+    'architecture images (42.1\\% of real test images) and on 41.4--44.2\\% of the generated ImageNet-subset images (31.3\\% of '
+    'real test images). LoRA does not change these values appreciably. No expert assessment of the architectural images '
+    'was performed, so architecture label fidelity rests on the real-only judge and the downstream results. Table~\\ref{tab:generator-diagnostics} compares the '
     'pools with the real training images at equal sample size, adding the kernel inception distance (KID) \\cite{binkowski2018mmd} and generative precision and recall \\cite{kynkaanniemi2019precision}. In architecture, the FID of the generated pools '
     'is close to the FID between two disjoint sets of real photographs, and the intervals with and without LoRA '
     'overlap. Generated images have high precision but lower recall than traditional derivatives, which stay '
-    'closest to the real images because they are transformed copies. Few generated images are closer to their '
-    'own reference than the closest real pairs, so we found no evidence of copying.\n\n' + lf_table + fid_table)
+    'closest to the real images because they are transformed copies. Between 3.1\\% and 3.5\\% of the generated architecture '
+    'images and 7.2--7.3\\% of the ImageNet-subset images are more similar to their own reference than 99\\% of real '
+    'nearest-neighbour pairs (about 1\\% expected by construction): the pools consist of close, reference-guided '
+    'variations, with a minority of near-reproductions, rather than of novel images. At 10:1, real images make up about one '
+    'eleventh of each training set. The generated pools keep high precision but lower recall than held-out real images (0.71--0.73 '
+    'versus 0.76 in architecture), which suggests narrower coverage of the real distribution; accuracy on real test images did not '
+    'decrease from 5:1 to 10:1 in any strategy, and ratios above 10:1 were not tested.\n\n'
+    '\\paragraph{Uncurated samples} Figures~\\ref{fig:samples-architecture} and~\\ref{fig:samples-generalist} show generated '
+    'images drawn at random (seed 0, one or two generation slots per class) from the complete 10:1 pools; no image was '
+    'selected or rejected. Each pair shows the outputs with and without LoRA for the same reference, prompt, and noise seed. '
+    'The samples make three properties visible. First, generation preserves the composition and most content of the '
+    'reference and varies details, lighting, and secondary objects, which is consistent with the memorization analysis. '
+    'Second, the outputs with and without LoRA are nearly identical, which is consistent with the absence of a detected '
+    'adapter effect (Section~\\ref{sec:ablation}). Third, some samples contain misleading visual features: an ostrich in '
+    'front of a Modernist building, an invented caption (\\emph{St.\\ Francis of Assisi}) on a monastery facade, a watermark '
+    'reproduced from the reference, a cat added to a spotlight scene, and a tiger cat rendered with orange instead of grey '
+    'fur. Such artefacts are not detected by FID or by the label-fidelity judges, which assess the dominant class only; '
+    'they are a plausible source of the failures discussed in Section~\\ref{sec:failure-cases}.\n\n'
+    + lf_table + fid_table + SAMPLES)
 
 # --- Robustness and OOD --------------------------------------------------------------------
 rb = {(r['dataset'], r['condition']): r for r in csv.DictReader((HERE / 'robustness_ood.csv').open())}
@@ -177,13 +212,15 @@ parts.append(
     '\\subsection{Quantitative saliency evaluation}\\label{sec:saliency}\n\n'
     'We evaluate Grad-CAM \\cite{selvaraju2017} on every test image instead of selected examples '
     '(Table~\\ref{tab:saliency}). Deleting the most salient pixels first lowers the predicted-class probability '
-    'faster than a random order, and inserting them first restores it faster; the difference is larger for the '
-    'combined model. After re-initializing the dense head, the maps are essentially uncorrelated with the '
-    'trained maps (median Spearman correlation near zero or negative), so the maps depend on the learned '
-    'parameters. These results show that the maps identify regions that matter for the model. They do not show '
+    'faster than a random order, and inserting them first restores it faster. The margin over random order is larger '
+    'for the combined model in architecture and for deletion in the ImageNet subset, but smaller for insertion in the '
+    'ImageNet subset, where 59\\% of the images beat the random order (78\\% for the real-only model). After '
+    're-initializing only the dense head, the first stage of the cascading randomization test of \\cite{adebayo2018sanity}, '
+    'the maps are no longer positively correlated with the trained maps (median Spearman correlation between $-$0.21 '
+    'and 0.03), so they depend on the learned head; deeper layers were not randomized. These results show that the maps identify regions that matter for the model. They do not show '
     'which architectural parts the model uses, because no part annotations are available.\n\n' + table(
-        'Grad-CAM deletion and insertion areas under the curve (Grad-CAM order / random order) and model-randomization '
-        'sanity check, fold-1 models, all test images.', 'tab:saliency',
+        'Grad-CAM deletion and insertion areas under the curve (Grad-CAM order / random order) and dense-head randomization '
+        'check (first stage of the cascading test), fold-1 models, all test images.', 'tab:saliency',
         'Dataset & Model & $n$ & Deletion AUC & Insertion AUC & Ins.\\ $>$ rand.\\ (\\%) & Rand.\\ $\\rho$', rows,
         'Deletion: lower is better; insertion: higher is better. Ins.\\ $>$ rand.: share of images whose insertion '
         'AUC exceeds the random-order AUC. Rand.\\ $\\rho$: median Spearman correlation between the maps of the '

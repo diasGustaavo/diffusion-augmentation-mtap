@@ -68,6 +68,16 @@ def revision(ds, group, label, seed):
     return None
 
 
+def run_length(ds, pattern):
+    """Mean epochs and total minibatch updates per fold, from the frozen fold states."""
+    import glob
+    ep, up = [], []
+    for f in glob.glob(f'/mnt/a/revision_mtap_20261207/{pattern.format(ds=ds, h=HEAD[ds])}/fold_*/state.json'):
+        st = json.loads(Path(f).read_text())
+        ep.append(st['epochs_completed']); up.append(st['total_updates'])
+    return {'folds': len(up), 'epochs': float(np.mean(ep)), 'updates': float(np.mean(up))}
+
+
 def mcnemar(ref, comp):
     b, c = int((ref & ~comp).sum()), int((~ref & comp).sum())
     return b, c, (binomtest(c, b + c, 0.5).pvalue if b + c else 1.0)
@@ -140,6 +150,11 @@ for ds in DS:
                                        'real_effect_of_transforms': float(100 * (stack['realdyn_step'] - stack['real_step']).mean())}
     fact[ds] = entry
 results['factorial'] = fact
+RUNS = {ds: {k: run_length(ds, pat) for k, pat in (
+    ('real_step', 'factorial__{ds}__real_stepmatched__{h}__seed*'), ('realdyn_step', 'factorial__{ds}__realdyn_stepmatched__{h}__seed*'),
+    ('realdyn_epoch', 'factorial__{ds}__realdyn_epochmatched__{h}__seed*'), ('real_epoch', 'seeds__{ds}__real_only__{h}__seed*'),
+    ('gen_lora', 'seeds__{ds}__generative_lora_10to1__{h}__seed*'), ('comb_lora', 'seeds__{ds}__combined_lora_10to1__{h}__seed*'))} for ds in DS}
+results['run_lengths'] = RUNS
 fa, fg = fact['architecture'], fact['generalist']
 ia, ig = fa['interaction_lora'], fg['interaction_lora']
 ian, ign = fa['interaction_nolora'], fg['interaction_nolora']
@@ -150,23 +165,35 @@ parts.append(
     'This subsection reports the test results of the studies specified in Section~\\ref{sec:revision-protocol}. '
     'All test predictions were produced once from frozen checkpoints; each checkpoint first had to reproduce its saved '
     'external-validation probabilities. No condition, seed or checkpoint was selected on these results.\n\n'
-    '\\paragraph{Synthetic images and online transforms are complementary but sub-additive} '
+    '\\paragraph{Synthetic images and online transforms overlap} '
     f'Table~\\ref{{tab:factorial}} crosses the two factors. In architecture, online geometric transforms raised the '
     f"step-matched real-only accuracy by {ia['real_effect_of_transforms']:.2f} pp, but raised generative-with-LoRA accuracy "
     f"by only {ia['synthetic_effect_of_transforms']:.2f} pp, so the interaction is negative: {ci(ia)}; "
     f'without LoRA it is {ci(ian)}. In the ImageNet subset the interaction is {ci(ig)} with LoRA and {ci(ign)} without. '
     'The combined condition remains the most accurate cell of the factorial in both datasets, but the two sources of '
     'variation overlap: each retains part of its own gain when the other is present, rather than amplifying it. '
-    'We therefore describe their relation as complementary and sub-additive, not synergistic. '
+    'We therefore describe their relation in architecture as complementary but sub-additive, not synergistic; in the ImageNet subset the interaction is not distinguishable from zero. '
     f"Step matching alone did not help real-only training ({fa['real_step']['mean']:.2f}\\% versus "
     f"{fa['real_epoch']['mean']:.2f}\\% in architecture; {fg['real_step']['mean']:.2f}\\% versus "
     f"{fg['real_epoch']['mean']:.2f}\\% in the ImageNet subset), whereas real images with transforms gained from the "
     f"additional updates ({fa['realdyn_step']['mean']:.2f}\\% versus {fa['realdyn_epoch']['mean']:.2f}\\% in architecture). "
     f"Even step-matched real images with transforms remain {fa['comb_lora']['mean'] - fa['realdyn_step']['mean']:.2f} pp "
     f"(architecture) and {fg['comb_lora']['mean'] - fg['realdyn_step']['mean']:.2f} pp (ImageNet subset) below the "
-    'combined condition, so the combined gain is not explained by the number of updates alone.\n')
+    'combined condition, so the combined gain is not explained by the number of updates alone. '
+    f"Under early stopping, the step-matched real cells received on average {RUNS['architecture']['real_step']['updates']:,.0f} and "
+    f"{RUNS['architecture']['realdyn_step']['updates']:,.0f} minibatch updates per fold in architecture, similar to the generative cell "
+    f"({RUNS['architecture']['gen_lora']['updates']:,.0f}) and fewer than the combined cell ({RUNS['architecture']['comb_lora']['updates']:,.0f}), "
+    f"against {RUNS['architecture']['real_epoch']['updates']:,.0f} for epoch-matched real-only training (ImageNet subset: "
+    f"{RUNS['generalist']['real_step']['updates']:,.0f}, {RUNS['generalist']['realdyn_step']['updates']:,.0f}, {RUNS['generalist']['gen_lora']['updates']:,.0f}, "
+    f"{RUNS['generalist']['comb_lora']['updates']:,.0f}, and {RUNS['generalist']['real_epoch']['updates']:,.0f}; means over folds of the seeds with recorded states). "
+    'Exposure to fresh transform draws is matched between the step-matched real + transforms cell and the combined cell, '
+    'since both sample a new transform for every image in every update. '
+    'One interpretation, which the design cannot test, is that online transforms mainly enforce approximate geometric '
+    'invariances, a vicinal view of augmentation, whereas reference-guided synthesis changes lighting, background, and secondary '
+    'content; because the synthetic images are close variations of their references, part of the variation they add is '
+    'presumably already provided by geometric transforms, which would explain why the gains overlap.\n')
 
-labels = [('real_epoch', 'Real, epoch-matched (v4 real only)'), ('real_step', 'Real, step-matched'),
+labels = [('real_epoch', 'Real, epoch-matched (primary real only)'), ('real_step', 'Real, step-matched'),
           ('realdyn_epoch', 'Real + transforms, epoch-matched'), ('realdyn_step', 'Real + transforms, step-matched'),
           ('gen_lora', 'Synthetic + LoRA (generative 10:1)'), ('comb_lora', 'Synthetic + LoRA + transforms (combined)'),
           ('gen_nolora', 'Synthetic, no LoRA (generative 10:1)'), ('comb_nolora', 'Synthetic, no LoRA + transforms (combined)')]
@@ -195,7 +222,7 @@ parts.append(table(
 five = {}
 rows = []
 for ds in DS:
-    rows.append([f'\\multicolumn{{6}}{{@{{}}l}}{{\\textbf{{{DS[ds]}}}}} \\\\'])
+    rows.append([f'\\multicolumn{{6}}{{@{{}}l}}{{\\textbf{{{DS[ds]}}}, five training seeds}} \\\\'])
     vec = {c: {s: main_cell(ds, c, s) for s in (42, 43, 44, 45, 46)} for c in MAIN}
     vec = {c: {s: v for s, v in d.items() if v is not None} for c, d in vec.items()}
     five[ds] = {c: stats(list(vec[c].values())) for c in MAIN}
@@ -205,7 +232,9 @@ for ds in DS:
     five[ds]['combined_no_lora_beats_traditional_seeds'] = int(wins_nl)
     for c in MAIN:
         s = five[ds][c]
-        rows.append([NAMES[c], f"{s['per_seed'][0]:.2f}", fmt(s), f"{s['min']:.2f}", f"{s['max']:.2f}", str(s['n_seeds'])])
+        half = 2.776 * s['sd'] / np.sqrt(s['n_seeds'])  # t quantile, 4 df
+        s['ci95_t'] = [s['mean'] - half, s['mean'] + half]
+        rows.append([NAMES[c], f"{s['per_seed'][0]:.2f}", fmt(s), f"[{s['mean'] - half:.2f}, {s['mean'] + half:.2f}]", f"{s['min']:.2f}", f"{s['max']:.2f}"])
 results['five_seeds'] = five
 sa, sg = five['architecture'], five['generalist']
 ns = sa['real_only']['n_seeds']
@@ -228,8 +257,10 @@ parts.append(
 parts.append(table(
     'Test accuracy (\\%) of the six main conditions at 10:1 over five training seeds (42--46). Splits, folds, heads and '
     'generated images are fixed; only the training seed changes.', 'tab:seeds5',
-    'Condition & Seed 42 & Mean $\\pm$ SD & Min & Max & Seeds', rows,
-    'Seed 42 is the primary result reported in Tables~\\ref{tab:primary-architecture} and~\\ref{tab:primary-generalist}. SD over seeds.', '@{}lrrrrr@{}'))
+    'Condition & Seed 42 & Mean $\\pm$ SD & 95\\% CI & Min & Max', rows,
+    'Seed 42 is the primary result reported in Tables~\\ref{tab:primary-architecture} and~\\ref{tab:primary-generalist}. SD over seeds. '
+    'CI: $t$ interval over the five training seeds (4 degrees of freedom); it describes training variability under fixed splits '
+    'and generators, not test-set uncertainty. One test image corresponds to 0.53 pp in architecture and 1.25 pp in the ImageNet subset.', '@{}lrrrrr@{}'))
 
 # --- 3. ImageNet-pretrained backbone (architecture) ------------------------------------------
 pre = {}
@@ -258,7 +289,9 @@ parts.append(
     f"No condition differed from traditional augmentation after adjustment in the seed-42 ensembles (smallest $q={qmin:.2f}$). "
     f'Pretraining alone thus closes most of the gap that augmentation closes from scratch: the large gains of the primary '
     f'analysis belong to the data-scarce, randomly initialized regime. With transfer learning, synthetic images added at most '
-    f"{max(im.values()) - im['traditional_10to1']:.1f} pp over traditional augmentation, and no difference was detected statistically.\n")
+    f"{max(im.values()) - im['traditional_10to1']:.1f} pp over traditional augmentation, and no difference was detected statistically. "
+    f"The from-scratch ordering does not carry over either: generative augmentation with LoRA had the highest mean "
+    f"({im['generative_lora_10to1']:.2f}\\%) and combined augmentation with LoRA {im['combined_lora_10to1']:.2f}\\%, within the seed spread.\n")
 parts.append(table(
     'Architecture test accuracy (\\%) with a randomly initialized and an ImageNet-initialized EfficientNetV2-B0 '
     '(same heads, splits, data and optimizer; mean over the seeds available for both).', 'tab:pretrained',
@@ -302,6 +335,18 @@ results['baselines'] = base
 ba, bg = base['architecture'], base['generalist']
 qa, qg = ba['mcnemar_combined_lora_vs'], bg['mcnemar_combined_lora_vs']
 m = lambda s: f"{s['mean']:.2f}\\%"
+ra_gen = {}
+for ds in DS:
+    get = lambda g, l, s: main_cell(ds, l, s) if g == 'main' else revision(ds, g, l, s)
+    b_, c_, p_ = mcnemar(revision(ds, 'baselines', 'real_randaugment_stepmatched', 42),
+                         revision(ds, 'baselines', 'generative_lora_10to1_randaugment', 42))
+    ra_gen[ds] = {'b': b_, 'c': c_, 'p': p_}
+for ds, qq in zip(DS, bh([ra_gen[d]['p'] for d in DS])):
+    ra_gen[ds]['q'] = float(qq)
+results['randaugment_plus_synthetic_vs_randaugment_seed42'] = ra_gen
+sgn = lambda x: f'{x:+.1f}'.replace('-', '$-$')
+d_a = ba['generative_lora_10to1_randaugment']['mean'] - ba['real_randaugment_stepmatched']['mean']
+d_g = bg['generative_lora_10to1_randaugment']['mean'] - bg['real_randaugment_stepmatched']['mean']
 parts.append(
     '\\paragraph{Standard augmentation baselines} '
     f"Table~\\ref{{tab:baselines}} adds four standard online policies on real images. RandAugment was the strongest: "
@@ -310,16 +355,16 @@ parts.append(
     f"($q={qa['real_randaugment_stepmatched']['q']:.2f}$ and {qg['real_randaugment_stepmatched']['q']:.2f}). "
     f"AugMix reached {m(ba['real_augmix_stepmatched'])} and {m(bg['real_augmix_stepmatched'])}; MixUp "
     f"({m(ba['real_mixup_stepmatched'])}, {m(bg['real_mixup_stepmatched'])}) and CutMix "
-    f"({m(ba['real_cutmix_stepmatched'])}, {m(bg['real_cutmix_stepmatched'])}) did not improve on real-only training. "
+    f"({m(ba['real_cutmix_stepmatched'])}, {m(bg['real_cutmix_stepmatched'])}) changed accuracy little relative to "
+    f"step-matched real-only training ({m(ba['real_stepmatched'])} and {m(bg['real_stepmatched'])}). "
     f"Applying RandAugment to the generative-with-LoRA set gave {m(ba['generative_lora_10to1_randaugment'])} and "
     f"{m(bg['generative_lora_10to1_randaugment'])}, close to the combined condition with geometric transforms. "
     'A strong automatic augmentation of the real images therefore recovers much of the combined gain at a small fraction '
-    'of the generation cost. Adding the synthetic images to RandAugment raised accuracy by a further '
-    f"{ba['generative_lora_10to1_randaugment']['mean'] - ba['real_randaugment_stepmatched']['mean']:.1f} pp in architecture, "
-    'but not in the ImageNet subset ('
-    f"{bg['generative_lora_10to1_randaugment']['mean'] - bg['real_randaugment_stepmatched']['mean']:+.1f} pp".replace('-', '$-$') + '). '
-    'The proposed pipeline should therefore be read as one augmentation source that can complement standard policies '
-    'in a specialized domain, not as a replacement for them.\n')
+    f'of the generation cost. Adding the synthetic images to RandAugment changed the three-seed mean by {sgn(d_a)} pp in '
+    f'architecture and {sgn(d_g)} pp in the ImageNet subset; neither seed-42 difference was significant '
+    f"($q={ra_gen['architecture']['q']:.2f}$ and {ra_gen['generalist']['q']:.2f}, exact McNemar, BH over the two datasets). "
+    'The evidence therefore does not show that synthetic images add to a strong automatic policy; the proposed pipeline '
+    'is one augmentation source among standard alternatives, not a replacement for them.\n')
 parts.append(table(
     'Test accuracy (\\%) of standard augmentation baselines on real images and of the generative conditions. '
     'Real-only policies are step-matched to the 10:1 cells.', 'tab:baselines',

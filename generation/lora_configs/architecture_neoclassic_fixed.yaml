@@ -4,8 +4,8 @@ config:
   process:
   - type: diffusion_trainer
     training_seed: 42
-    training_folder: C:\Users\ghmd1\Documents\ai-toolkit\output
-    sqlite_db_path: C:\Users\ghmd1\Documents\ai-toolkit\aitk_db.db
+    training_folder: <AI_TOOLKIT_DIR>\output
+    sqlite_db_path: <AI_TOOLKIT_DIR>\aitk_db.db
     device: cuda
     trigger_word: neoclassic
     performance_log_every: 10
@@ -26,7 +26,7 @@ config:
       save_format: diffusers
       push_to_hub: false
     datasets:
-    - folder_path: C:\Users\ghmd1\Documents\ai-toolkit\datasets/neoclassic
+    - folder_path: <AI_TOOLKIT_DIR>\datasets/neoclassic
       mask_path: null
       mask_min_value: 0.1
       default_caption: neoclassic
