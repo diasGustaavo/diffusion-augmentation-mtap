@@ -2,9 +2,9 @@
 
 Draws generation slots with a fixed seed (numpy default_rng(0)) from the complete 10:1 pools; no
 image is selected by hand. Each panel shows the paired outputs of the same reference and slot with
-and without LoRA. ImageNet-subset panels also show the real reference (ILSVRC validation image);
-architecture panels show synthetic images only, because the real photographs lack documented
-reproduction rights. Writes ../manuscript/r2/generated_revision/samples_{architecture,generalist}.jpg
+and without LoRA. Only synthetic images are shown, because the real references (architecture
+photographs and ILSVRC validation images) lack documented reproduction rights; their file names are
+written to synthetic_samples.json. Writes ../manuscript/r2/generated_revision/samples_{architecture,generalist}.jpg
 and samples.json (the drawn slot ids).
 """
 import json
@@ -58,14 +58,14 @@ for ds, per_class in (('architecture', 2), ('generalist', 1)):
         chosen = list(rng.choice(slots, size=per_class, replace=False))
         row = []
         for s in chosen:
-            if ds == 'generalist':
-                row.append(thumb(root_l / lora[s]['source_path']))
             row += [thumb(root_l / lora[s]['path']), thumb(root_n / nolora[s]['path'])]
-            picks.append({'class': c, 'slot': s})
+            picks.append({'class': c, 'slot': s, 'reference_file': Path(lora[s]['source_path']).name,
+                          'with_lora': lora[s]['path'], 'without_lora': nolora[s]['path']})
         rows.append(row)
-    if ds == 'generalist':  # two classes per row: 5 rows x 6 panels
+    if ds == 'generalist':  # two classes per row: 5 rows x 4 panels
         rows = [rows[i] + rows[i + 1] for i in range(0, len(rows), 2)]
     grid(rows, OUT / f'samples_{ds}.jpg')
     drawn[ds] = {'classes': [NAMES.get(c, c.split(' - ')[-1]) for c in classes], 'slots': picks}
 (OUT / 'samples.json').write_text(json.dumps(drawn, indent=1))
+(HERE / 'synthetic_samples.json').write_text(json.dumps(drawn, indent=1))  # released with the data record
 print({k: v['classes'] for k, v in drawn.items()})
