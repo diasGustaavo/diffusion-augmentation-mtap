@@ -1,8 +1,9 @@
 # Combining Diffusion-Based and Traditional Augmentation for Data-Scarce Visual Classification
 
-Code for the corrected experiments supporting the extended manuscript
+Code for the experiments of the manuscript
 *Combining Diffusion-Based and Traditional Augmentation for Data-Scarce Visual
-Classification*, being prepared for an Applied Soft Computing fast-track submission.
+Classification: A Controlled Study of Scale and Class-Specific Adaptation*,
+under revision at Multimedia Tools and Applications (manuscript MTAP-D-26-03239).
 
 The framework augments small image-classification datasets by combining
 **diffusion-based synthesis** (FLUX.2 [klein] with a per-class LoRA adapter,
@@ -136,8 +137,9 @@ the ai-toolkit adapter configurations in `generation/lora_configs/`, and the gen
 
 ## Citation
 > G. H. M. Dias, Y. de A. M. Barbosa, T. G. do Rêgo. Combining Diffusion-Based and
-> Traditional Augmentation for Data-Scarce Visual Classification. Extended
-> manuscript in preparation for Applied Soft Computing, 2026.
+> Traditional Augmentation for Data-Scarce Visual Classification: A Controlled
+> Study of Scale and Class-Specific Adaptation. Under revision at Multimedia
+> Tools and Applications, 2026.
 
 ## License
 MIT — see [LICENSE](LICENSE).
