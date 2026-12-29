@@ -131,21 +131,27 @@ fid_table = table('Generation diagnostics for the complete 10:1 pools against th
                   'nearest neighbors in Inception-V3 features. Mem.: share of generated images whose similarity to '
                   'their own reference exceeds the 99th percentile of real-to-real nearest-neighbor similarity. '
                   'LoRA: low-rank adaptation.', '@{}lrrrrrr@{}')
+_sp = HERE / 'label_fidelity_strong.json'
+STRONG = json.loads(_sp.read_text()) if _sp.exists() else {}
 rows = []
 for ds in DS:
     for pool, name in (('generative_lora_10to1', 'Generative + LoRA'), ('generative_no_lora_10to1', 'Generative, no LoRA'),
                        ('test_real', 'Real test images')):
         s = lf[(ds, pool, 'scratch_real_only_5fold')]
         i = lf.get((ds, pool, 'imagenet_inceptionv3'))
-        rows.append([DS[ds] if pool.startswith('generative_lora') else '', name, s['n'], pct(s['agreement']),
+        st_ = STRONG.get(pool) if ds == 'architecture' else None
+        rows.append([DS[ds] if pool.startswith('generative_lora') else '', name, f"{int(s['n']):,}".replace(',', '{,}'), pct(s['agreement']),
+                     pct(st_['agreement']) if st_ else '--',
                      pct(i['agreement']) if i else '--', pct(i['top5_1000way']) if i else '--'])
 lf_table = table('Label fidelity: agreement between the intended class of each image and the prediction of '
                  'classifiers that never saw generated images.', 'tab:label-fidelity',
-                 'Dataset & Images & $n$ & Real-only (\\%) & Inception (\\%) & Inception top-5 (\\%)', rows,
-                 'Real-only: five-fold ensemble trained on real training images only (heads A/G). Inception: '
+                 'Dataset & Images & $n$ & Real-only (\\%) & Pretrained real-only (\\%) & Inception (\\%) & Inception top-5 (\\%)', rows,
+                 'Real-only: five-fold ensemble trained from scratch on real training images only (heads A/G). Pretrained real-only: '
+                 'five-fold ensemble of the ImageNet-initialized EfficientNetV2-B0 trained on real architecture images only '
+                 '(seed 42, Table~\\ref{tab:pretrained}). Inception: '
                  'ImageNet-trained Inception-V3 restricted to the ten subset classes; top-5 over all 1,000 classes. '
                  'The real-only judge is weak, so its agreement is interpreted relative to its accuracy on real test images. The two architecture pools have the same total agreement (2,218 of 5,700 images) by coincidence; their per-class values differ.',
-                 '@{}llrrrr@{}')
+                 '@{}llrrrrr@{}')
 parts.append(
     '\\subsection{Label fidelity and generation diagnostics}\\label{sec:fidelity}\n\n'
     'Table~\\ref{tab:label-fidelity} measures whether generated images depict their intended class, using judges '
@@ -153,9 +159,14 @@ parts.append(
     'intended class among the ten classes to 96\\% of generated images, close to its 98.8\\% on real test '
     'images. The real-only classifiers, which are weak judges, agree with the intended class on 38.9\\% of the generated '
     'architecture images (42.1\\% of real test images) and on 41.4--44.2\\% of the generated ImageNet-subset images (31.3\\% of '
-    'real test images). LoRA does not change these values appreciably. No expert assessment of the architectural images '
-    'was performed, so architecture label fidelity rests on the real-only judge and the downstream results. Table~\\ref{tab:generator-diagnostics} compares the '
-    'pools with the real training images at equal sample size, adding the kernel inception distance (KID) \\cite{binkowski2018mmd} and generative precision and recall \\cite{kynkaanniemi2019precision}. In architecture, the FID of the generated pools '
+    'real test images). LoRA does not change these values appreciably. '
+    + (f"A stronger architecture judge, the ImageNet-initialized real-only ensemble ({100 * STRONG['test_real']['agreement']:.1f}\\% "
+       f"on real test images), assigns the intended style to {100 * STRONG['generative_lora_10to1']['agreement']:.1f}\\% of the "
+       f"generated images with LoRA and {100 * STRONG['generative_no_lora_10to1']['agreement']:.1f}\\% without, so the generated "
+       'architectural images are recognized about as well as real test images. ' if STRONG else '')
+    + 'No expert assessment of the architectural images was performed. '
+    'Table~\\ref{tab:generator-diagnostics} compares the '
+    'pools with the real training images at equal sample size, adding the Kernel Inception Distance (KID) \\cite{binkowski2018mmd} and generative precision and recall \\cite{kynkaanniemi2019precision}. In architecture, the FID of the generated pools '
     'is close to the FID between two disjoint sets of real photographs, and the intervals with and without LoRA '
     'overlap. Generated images have high precision but lower recall than traditional derivatives, which stay '
     'closest to the real images because they are transformed copies. Between 3.1\\% and 3.5\\% of the generated architecture '
@@ -178,6 +189,43 @@ parts.append(
     'they are a plausible source of the failures discussed in Section~\\ref{sec:failure-cases}.\n\n'
     + lf_table + fid_table + SAMPLES)
 
+# --- Generation-settings sensitivity ---------------------------------------------------------
+_gs = HERE / 'generation_sensitivity.json'
+if _gs.exists():
+    gs = json.loads(_gs.read_text())
+    names = [('original_15steps_lora0.8', 'Original (15 steps, LoRA 0.8)'), ('replay', 'Replay of the original settings'),
+             ('steps8', '8 steps'), ('steps25', '25 steps'), ('lora06', 'LoRA strength 0.6'), ('lora10', 'LoRA strength 1.0'),
+             ('no_lora_15steps', 'No LoRA (paired pool)')]
+    rows = [[n, f"{100 * gs[k]['label_fidelity_top1']:.0f}", f"{gs[k]['mean_intended_prob']:.3f}",
+             f"{gs[k]['cos_to_reference']:.3f}", '--' if k.startswith('original') else f"{gs[k]['cos_to_original_output']:.3f}"]
+            for k, n in names if k in gs]
+    var = [gs[k] for k in ('steps8', 'steps25', 'lora06', 'lora10')]
+    lo, hi = min(v['label_fidelity_top1'] for v in var), max(v['label_fidelity_top1'] for v in var)
+    replay = (f" Replaying the unchanged settings gave a similarity of {gs['replay']['cos_to_original_output']:.3f} to the original "
+              f"outputs, which is the run-to-run noise floor of the pipeline." if 'replay' in gs else '')
+    parts.append(
+        '\\paragraph{Sensitivity to generation settings} The step count and the adapter strength had been fixed by visual '
+        'inspection. To examine their influence, fifty generation slots of the ImageNet subset (five per class, drawn at random) '
+        'were regenerated by replaying the recorded generation graph of each image with a single change: 8 or 25 Euler steps instead of 15, '
+        'or LoRA strength 0.6 or 1.0 instead of 0.8 (Table~\\ref{tab:generation-sensitivity}). The Inception-V3 judge assigned the '
+        f"intended class to {100 * lo:.0f}--{100 * hi:.0f}\\% of the varied images, against "
+        f"{100 * gs['original_15steps_lora0.8']['label_fidelity_top1']:.0f}\\% for the original images of the same slots; with 50 images, "
+        'one image corresponds to 2 pp. The similarity to the reference image stayed at '
+        f"{min(v['cos_to_reference'] for v in var):.2f}--{max(v['cos_to_reference'] for v in var):.2f} "
+        f"({gs['original_15steps_lora0.8']['cos_to_reference']:.2f} originally), and the varied outputs remained close to the original "
+        f"outputs (cosine similarity {min(v['cos_to_original_output'] for v in var):.2f}--{max(v['cos_to_original_output'] for v in var):.2f})."
+        + replay +
+        ' Within these ranges, the generated images are therefore not sensitive to the step count or the adapter strength at the '
+        'level of class fidelity and reference similarity. The effect on classifier accuracy was not tested, because it would '
+        'require regenerating complete pools for every setting.\n\n' + table(
+            'Sensitivity of 50 ImageNet-subset generation slots to the step count and the LoRA strength (one change at a time; '
+            'same references, prompts, and noise seeds).', 'tab:generation-sensitivity',
+            'Setting & Fidelity (\\%) & Intended prob. & Sim.\\ to reference & Sim.\\ to original', rows,
+            'Fidelity: share of images assigned to the intended class by an ImageNet-trained Inception-V3 restricted to the ten '
+            'classes; Intended prob.: mean probability of the intended class. Sim.: mean cosine similarity of Inception-V3 pooled '
+            'features to the image\'s own reference and to the original output of the same slot. LoRA: low-rank adaptation.',
+            '@{}lrrrr@{}'))
+
 # --- Robustness and OOD --------------------------------------------------------------------
 rb = {(r['dataset'], r['condition']): r for r in csv.DictReader((HERE / 'robustness_ood.csv').open())}
 rows = []
@@ -190,13 +238,13 @@ for ds in DS:
 parts.append(
     '\\subsection{Robustness to corruptions and out-of-distribution inputs}\\label{sec:robustness}\n\n'
     'Table~\\ref{tab:robustness} applies five common corruptions \\cite{hendrycks2019corruptions} to the real test images and uses the other dataset '
-    'as out-of-distribution (OOD) input. The combined conditions keep the highest accuracy under every corruption '
-    'in architecture and under most corruptions in the ImageNet subset. No condition detects OOD inputs reliably '
-    'from its maximum softmax probability \\cite{hendrycks2017baseline}: the AUROC stays near or below chance, so augmentation did not provide '
+    'as out-of-distribution (OOD) input. One of the two combined conditions has the highest accuracy under every corruption '
+    'in both datasets. No condition detects OOD inputs reliably '
+    'from its maximum softmax probability \\cite{hendrycks2017baseline}: the area under the receiver operating characteristic curve (AUROC) stays near or below chance; values below 0.5 mean that the models are more confident on OOD inputs than on in-distribution ones, so augmentation did not provide '
     'OOD awareness.\n\n' + table(
         'Test accuracy (\\%) under corruptions and maximum-softmax OOD detection AUROC. 10:1; heads A/G; seed 42.',
         'tab:robustness', 'Condition & Clean & Blur & Noise & JPEG & Dark & Contr. & OOD AUROC', rows,
-        'Blur: Gaussian, $\\sigma=2$ px. Noise: Gaussian, $\\sigma=20$ grey levels. JPEG: quality 15. Dark: '
+        'Blur: Gaussian, $\\sigma=2$ px. Noise: Gaussian, $\\sigma=20$ gray levels. JPEG: quality 15. Dark: '
         'brightness $\\times0.5$. Contr.: contrast $\\times0.4$. OOD: test images of the other dataset. '
         'LoRA: low-rank adaptation.', '@{}lrrrrrrr@{}'))
 

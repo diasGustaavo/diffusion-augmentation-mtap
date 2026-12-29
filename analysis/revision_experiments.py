@@ -161,7 +161,7 @@ ian, ign = fa['interaction_nolora'], fg['interaction_nolora']
 mm = lambda x, d=2: f'{x:+.{d}f}'.replace('-', '$-$')
 ci = lambda i: f"{mm(i['mean'])} pp (95\\% interval {mm(i['ci95'][0], 1)} to {mm(i['ci95'][1], 1)})"
 parts.append(
-    '\\subsection{Revision experiments}\\label{sec:revision-results}\n\n'
+    '\\subsection{Control and Baseline Experiments}\\label{sec:revision-results}\n\n'
     'This subsection reports the test results of the studies specified in Section~\\ref{sec:revision-protocol}. '
     'All test predictions were produced once from frozen checkpoints; each checkpoint first had to reproduce its saved '
     'external-validation probabilities. No condition, seed or checkpoint was selected on these results.\n\n'
@@ -173,9 +173,9 @@ parts.append(
     'The combined condition remains the most accurate cell of the factorial in both datasets, but the two sources of '
     'variation overlap: each retains part of its own gain when the other is present, rather than amplifying it. '
     'We therefore describe their relation in architecture as complementary but sub-additive, not synergistic; in the ImageNet subset the interaction is not distinguishable from zero. '
-    f"Step matching alone did not help real-only training ({fa['real_step']['mean']:.2f}\\% versus "
+    f"Step matching alone changed real-only accuracy little ({fa['real_step']['mean']:.2f}\\% versus "
     f"{fa['real_epoch']['mean']:.2f}\\% in architecture; {fg['real_step']['mean']:.2f}\\% versus "
-    f"{fg['real_epoch']['mean']:.2f}\\% in the ImageNet subset), whereas real images with transforms gained from the "
+    f"{fg['real_epoch']['mean']:.2f}\\% in the ImageNet subset, within the seed spread), whereas real images with transforms gained from the "
     f"additional updates ({fa['realdyn_step']['mean']:.2f}\\% versus {fa['realdyn_epoch']['mean']:.2f}\\% in architecture). "
     f"Even step-matched real images with transforms remain {fa['comb_lora']['mean'] - fa['realdyn_step']['mean']:.2f} pp "
     f"(architecture) and {fg['comb_lora']['mean'] - fg['realdyn_step']['mean']:.2f} pp (ImageNet subset) below the "
@@ -240,7 +240,7 @@ sa, sg = five['architecture'], five['generalist']
 ns = sa['real_only']['n_seeds']
 parts.append(
     '\\paragraph{Five training seeds} '
-    f"Across {WORDS[ns]} training seeds (Table~\\ref{{tab:seeds5}}), Combined + LoRA averaged "
+    f"Across {WORDS[ns]} training seeds (Table~\\ref{{tab:seeds5}}), combined augmentation with LoRA averaged "
     f"{sa['combined_lora_10to1']['mean']:.2f}\\% (SD {sa['combined_lora_10to1']['sd']:.2f}) in architecture and "
     f"{sg['combined_lora_10to1']['mean']:.2f}\\% (SD {sg['combined_lora_10to1']['sd']:.2f}) in the ImageNet subset, against "
     f"{sa['traditional_10to1']['mean']:.2f}\\% and {sg['traditional_10to1']['mean']:.2f}\\% for traditional augmentation "
@@ -285,7 +285,7 @@ parts.append(
     f"With an ImageNet-initialized backbone (Table~\\ref{{tab:pretrained}}), every architecture condition reached "
     f"{min(im.values()):.2f}--{max(im.values()):.2f}\\%: real-only training rose from "
     f"{pre['real_only']['scratch']['mean']:.2f}\\% to {im['real_only']:.2f}\\%, traditional augmentation reached "
-    f"{im['traditional_10to1']:.2f}\\% and Combined + LoRA {im['combined_lora_10to1']:.2f}\\%. "
+    f"{im['traditional_10to1']:.2f}\\% and combined augmentation with LoRA {im['combined_lora_10to1']:.2f}\\%. "
     f"No condition differed from traditional augmentation after adjustment in the seed-42 ensembles (smallest $q={qmin:.2f}$). "
     f'Pretraining alone thus closes most of the gap that augmentation closes from scratch: the large gains of the primary '
     f'analysis belong to the data-scarce, randomly initialized regime. With transfer learning, synthetic images added at most '
@@ -351,7 +351,7 @@ parts.append(
     '\\paragraph{Standard augmentation baselines} '
     f"Table~\\ref{{tab:baselines}} adds four standard online policies on real images. RandAugment was the strongest: "
     f"{m(ba['real_randaugment_stepmatched'])} in architecture and {m(bg['real_randaugment_stepmatched'])} in the ImageNet "
-    f"subset, above the offline traditional condition and not significantly different from Combined + LoRA at seed 42 "
+    f"subset, above the offline traditional condition and not significantly different from combined augmentation with LoRA at seed 42 "
     f"($q={qa['real_randaugment_stepmatched']['q']:.2f}$ and {qg['real_randaugment_stepmatched']['q']:.2f}). "
     f"AugMix reached {m(ba['real_augmix_stepmatched'])} and {m(bg['real_augmix_stepmatched'])}; MixUp "
     f"({m(ba['real_mixup_stepmatched'])}, {m(bg['real_mixup_stepmatched'])}) and CutMix "
@@ -395,7 +395,7 @@ if tests:
     parts.append(
         '\\paragraph{Caption and reference conditioning} '
         'Replacing the caption and reference latent by the class name alone (Table~\\ref{tab:ablation-prompt}) changed '
-        'test accuracy by ' + ', '.join(f"{d[k]:+.2f}".replace('-', '$-$') + f" pp ({DS[k.split('/')[0]].replace('Architecture', 'architecture')}, {k.split('/')[1]})" for k in tests) + '. '
+        'test accuracy by ' + ', '.join(f"{d[k]:+.2f}".replace('-', '$-$') + f" pp ({DS[k.split('/')[0]].replace('Architecture', 'architecture')}, {k.split('/')[1]})" for k in tests[:-1]) + ', and ' + (f"{d[tests[-1]]:+.2f}".replace('-', '$-$') + f" pp ({DS[tests[-1].split('/')[0]].replace('Architecture', 'architecture')}, {tests[-1].split('/')[1]})") + '. '
         + (f"{['No', 'One', 'Two', 'Three', 'All four'][len(sig)]} of the four contrasts survived adjustment. " if sig else
            'None of the four contrasts survived adjustment, so the ablation does not isolate a measurable contribution of the '
            'conditioning components at this ratio; non-rejection is not equivalence. ')
