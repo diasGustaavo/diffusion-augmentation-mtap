@@ -125,7 +125,7 @@ complete outer-training split.
 
 ## Data
 - **Synthetic images and derived artifacts** (accuracy tables, FID/IS, reports):
-  archived on Zenodo — https://doi.org/10.5281/zenodo.20754307 (concept DOI; all versions).
+  archived on Zenodo — https://doi.org/10.5281/zenodo.20754307 (all versions; version 2.0: https://doi.org/10.5281/zenodo.25877780).
 - **Real architectural images**: sourced from third-party websites and therefore
   **not redistributed here**; their sources are described in the Zenodo record.
 - **Generalist (ImageNet) subset**: the ten ImageNet validation classes used are
